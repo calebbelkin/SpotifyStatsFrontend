@@ -24,7 +24,7 @@ const STYLES = `
 
   .ic-carousel-wrapper {
     width: 100%;
-    max-width: 980px;
+    max-width: 380px;
     margin: 0 auto;
     position: relative;
   }
@@ -45,12 +45,12 @@ const STYLES = `
     align-items: center;
     justify-content: center;
     gap: 12px;
-    margin-top: 20px;
+    margin-top: 24px;
   }
 
   .ic-nav-btn {
-    width: 36px;
-    height: 36px;
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
     border: 1px solid rgba(255,255,255,0.1);
     background: rgba(255,255,255,0.04);
@@ -59,7 +59,7 @@ const STYLES = `
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 14px;
+    font-size: 16px;
     transition: all 0.2s ease;
   }
 
@@ -74,18 +74,18 @@ const STYLES = `
   .ic-nav-dots { display: flex; gap: 6px; align-items: center; }
 
   .ic-nav-dot {
-    width: 6px; height: 6px; border-radius: 50%;
+    width: 8px; height: 8px; border-radius: 50%;
     background: rgba(255,255,255,0.15); border: none;
     cursor: pointer; padding: 0; transition: all 0.25s ease;
   }
 
-  .ic-nav-dot.active { width: 18px; border-radius: 3px; background: rgba(255,255,255,0.5); }
+  .ic-nav-dot.active { width: 22px; border-radius: 4px; background: rgba(255,255,255,0.5); }
 
   .ic-card {
     position: relative;
     background: #0d0d0f;
     border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 16px;
+    border-radius: 22px;
     overflow: hidden;
     cursor: default;
     transition: border-color 0.3s ease, transform 0.3s ease;
@@ -103,11 +103,11 @@ const STYLES = `
   .ic-card::before {
     content: ''; position: absolute; inset: 0;
     background: var(--card-glow); opacity: 0;
-    transition: opacity 0.4s ease; pointer-events: none; border-radius: 16px;
+    transition: opacity 0.4s ease; pointer-events: none; border-radius: 22px;
   }
   .ic-card:hover::before { opacity: 1; }
 
-  .ic-art-strip { position: relative; width: 100%; height: 120px; overflow: hidden; }
+  .ic-art-strip { position: relative; width: 100%; height: 156px; overflow: hidden; }
 
   .ic-art-blur {
     position: absolute; inset: -20px; background-size: cover; background-position: center;
@@ -116,47 +116,47 @@ const STYLES = `
   .ic-card:hover .ic-art-blur { filter: blur(20px) brightness(0.5) saturate(1.8); }
 
   .ic-art-img {
-    position: absolute; bottom: -12px; left: 20px;
-    width: 72px; height: 72px; border-radius: 8px; object-fit: cover;
+    position: absolute; bottom: -18px; left: 24px;
+    width: 92px; height: 92px; border-radius: 12px; object-fit: cover;
     box-shadow: 0 8px 32px rgba(0,0,0,0.6); border: 2px solid rgba(255,255,255,0.08);
     transition: transform 0.3s ease;
   }
   .ic-card:hover .ic-art-img { transform: scale(1.04); }
 
   .ic-badge {
-    position: absolute; top: 12px; right: 12px;
-    font-family: 'DM Mono', monospace; font-size: 9px;
+    position: absolute; top: 16px; right: 16px;
+    font-family: 'DM Mono', monospace; font-size: 10px;
     letter-spacing: 0.12em; text-transform: uppercase;
-    padding: 4px 10px; border-radius: 100px; border: 1px solid; backdrop-filter: blur(8px);
+    padding: 6px 12px; border-radius: 100px; border: 1px solid; backdrop-filter: blur(8px);
   }
 
-  .ic-body { padding: 28px 20px 20px 20px; }
+  .ic-body { padding: 38px 24px 24px 24px; }
 
   .ic-label {
-    font-family: 'DM Mono', monospace; font-size: 9px;
+    font-family: 'DM Mono', monospace; font-size: 10px;
     letter-spacing: 0.18em; text-transform: uppercase;
-    color: rgba(255,255,255,0.25); margin-bottom: 14px;
+    color: rgba(255,255,255,0.25); margin-bottom: 16px;
     display: flex; align-items: center; gap: 8px;
   }
   .ic-label::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.06); }
 
   .ic-track-name {
-    font-family: 'Unbounded', sans-serif; font-size: 15px; font-weight: 700;
+    font-family: 'Unbounded', sans-serif; font-size: 18px; font-weight: 700;
     color: #f0ede8; line-height: 1.2; margin-bottom: 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
 
   .ic-artist {
     font-family: 'Instrument Serif', serif; font-style: italic;
-    font-size: 13px; color: rgba(255,255,255,0.35); margin-bottom: 12px;
+    font-size: 16px; color: rgba(255,255,255,0.35); margin-bottom: 16px;
   }
 
   .ic-controls {
-    display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 14px; margin-bottom: 18px;
   }
 
   .ic-play-btn {
-    position: relative; width: 44px; height: 44px;
+    position: relative; width: 52px; height: 52px;
     flex-shrink: 0; cursor: pointer; background: none; border: none; padding: 0;
   }
   .ic-play-btn:disabled { opacity: 0.3; cursor: not-allowed; }
@@ -167,7 +167,7 @@ const STYLES = `
   .ic-progress-fill { fill: none; stroke-width: 1.5; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
 
   .ic-play-inner {
-    position: absolute; inset: 5px; background: #fff; border-radius: 50%;
+    position: absolute; inset: 6px; background: #fff; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     transition: background 0.2s, transform 0.15s;
   }
@@ -176,7 +176,7 @@ const STYLES = `
   .ic-play-icon { color: #0a0a0a; display: flex; align-items: center; justify-content: center; margin-left: 2px; }
   .ic-play-icon.pause { margin-left: 0; }
 
-  .ic-waveform { flex: 1; display: flex; align-items: center; gap: 3px; height: 24px; }
+  .ic-waveform { flex: 1; display: flex; align-items: center; gap: 4px; height: 32px; }
 
   .ic-bar {
     flex: 1; border-radius: 2px; background: rgba(255,255,255,0.1);
@@ -186,7 +186,7 @@ const STYLES = `
   }
 
   .ic-no-preview {
-    flex: 1; font-size: 10px; color: rgba(255,255,255,0.2);
+    flex: 1; font-size: 11px; color: rgba(255,255,255,0.2);
     letter-spacing: 0.05em; text-transform: uppercase;
     font-family: 'DM Mono', monospace;
   }
@@ -196,37 +196,144 @@ const STYLES = `
     50% { transform: scaleY(1); }
   }
 
-  .ic-stat { display: flex; align-items: baseline; gap: 6px; }
+  .ic-stat { display: flex; align-items: baseline; gap: 8px; }
 
   .ic-stat-number { font-family: 'Unbounded', sans-serif; font-weight: 900; line-height: 1; }
 
   .ic-stat-unit {
-    font-family: 'DM Mono', monospace; font-size: 10px;
+    font-family: 'DM Mono', monospace; font-size: 11px;
     letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.3);
   }
 
   .ic-week-range {
     display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
     background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 6px; padding: 5px 10px;
+    border-radius: 8px; padding: 7px 12px;
   }
 
   .ic-week-dot { width: 5px; height: 5px; border-radius: 50%; }
 
   .ic-week-text {
-    font-family: 'DM Mono', monospace; font-size: 10px;
+    font-family: 'DM Mono', monospace; font-size: 11px;
     letter-spacing: 0.06em; color: rgba(255,255,255,0.4);
   }
 
-  .ic-comeback-pips { display: flex; gap: 5px; margin-top: 10px; flex-wrap: wrap; }
+  .ic-comeback-pips { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
 
-  .ic-pip { width: 8px; height: 8px; border-radius: 2px; background: rgba(255,255,255,0.12); }
+  .ic-pip { width: 10px; height: 10px; border-radius: 3px; background: rgba(255,255,255,0.12); }
 
   .ic-pip.filled { animation: pipFill 0.3s ease forwards; }
 
   @keyframes pipFill {
     from { transform: scale(0); opacity: 0; }
     to { transform: scale(1); opacity: 1; }
+  }
+
+  @media (max-width: 900px) {
+    .ic-carousel-wrapper {
+      max-width: 100%;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .ic-nav {
+      margin-top: 18px;
+      gap: 10px;
+    }
+
+    .ic-nav-btn {
+      width: 38px;
+      height: 38px;
+      font-size: 15px;
+    }
+
+    .ic-card {
+      border-radius: 18px;
+    }
+
+    .ic-card::before {
+      border-radius: 18px;
+    }
+
+    .ic-art-strip {
+      height: 136px;
+    }
+
+    .ic-art-img {
+      width: 82px;
+      height: 82px;
+      left: 18px;
+    }
+
+    .ic-badge {
+      top: 12px;
+      right: 12px;
+      font-size: 9px;
+      padding: 5px 10px;
+    }
+
+    .ic-body {
+      padding: 32px 18px 18px 18px;
+    }
+
+    .ic-track-name {
+      font-size: 16px;
+    }
+
+    .ic-artist {
+      font-size: 14px;
+      margin-bottom: 14px;
+    }
+
+    .ic-controls {
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .ic-play-btn {
+      width: 48px;
+      height: 48px;
+    }
+
+    .ic-waveform {
+      height: 28px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .ic-art-strip {
+      height: 126px;
+    }
+
+    .ic-art-img {
+      width: 74px;
+      height: 74px;
+      bottom: -14px;
+      left: 16px;
+    }
+
+    .ic-body {
+      padding: 28px 16px 16px 16px;
+    }
+
+    .ic-label {
+      font-size: 9px;
+      margin-bottom: 12px;
+    }
+
+    .ic-track-name {
+      font-size: 15px;
+    }
+
+    .ic-artist {
+      font-size: 13px;
+    }
+
+    .ic-stat-unit,
+    .ic-week-text,
+    .ic-no-preview {
+      font-size: 10px;
+    }
   }
 `;
 
@@ -381,11 +488,11 @@ function InsightCard({
             disabled={!hasPreview}
             aria-label={isPlaying ? "Pause" : "Play"}
           >
-            <svg className="ic-ring" width="44" height="44" viewBox="0 0 44 44">
-              <circle className="ic-progress-track" cx="22" cy="22" r="18" />
+            <svg className="ic-ring" width="52" height="52" viewBox="0 0 52 52">
+              <circle className="ic-progress-track" cx="26" cy="26" r="18" />
               <circle
                 className="ic-progress-fill"
-                cx="22" cy="22" r="18"
+                cx="26" cy="26" r="18"
                 stroke={config.accentColor}
                 strokeDasharray={circumference}
                 strokeDashoffset={circumference * (1 - progress)}

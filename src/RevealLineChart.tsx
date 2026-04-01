@@ -241,18 +241,8 @@ function easeInOut(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function resolveY(ys: number[], minGap: number): number[] {
-  const out = [...ys];
-  for (let pass = 0; pass < 60; pass++) {
-    for (let i = 1; i < out.length; i++) {
-      if (out[i] - out[i - 1] < minGap) {
-        const mid = (out[i] + out[i - 1]) / 2;
-        out[i - 1] = mid - minGap / 2;
-        out[i] = mid + minGap / 2;
-      }
-    }
-  }
-  return out;
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
 
 const MARGIN = { top: 24, right: 80, bottom: 44, left: 48 };
@@ -274,6 +264,7 @@ export default function RevealLineChart() {
   const rafRef       = useRef<number | null>(null);
   const playingRef   = useRef(false);
   const autoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const insightsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredRef   = useRef<string | null>(null);
   const dimsRef      = useRef({ W: 900, H: 500, iW: 772, iH: 432 });
 
@@ -281,6 +272,8 @@ export default function RevealLineChart() {
   const [displayWeek, setDisplayWeek] = useState(0);
   const [playing, setPlaying]         = useState(false);
   const [, setHovered]                = useState<string | null>(null);
+  const [insightsPromptVisible, setInsightsPromptVisible] = useState(false);
+  const [showInsights, setShowInsights] = useState(false);
   const [selectedSong, setSelectedSong] = useState<{
     name: string;
     artist: string;
@@ -333,12 +326,41 @@ export default function RevealLineChart() {
     playingRef.current = false;
     setPlaying(false);
     setDisplayWeek(0);
+    setInsightsPromptVisible(false);
+    setShowInsights(false);
     setSelectedSong(null);
     hoveredRef.current = null;
 
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
+    if (insightsTimerRef.current) clearTimeout(insightsTimerRef.current);
   }, [weeks]);
+
+  useEffect(() => {
+    if (insightsTimerRef.current) {
+      clearTimeout(insightsTimerRef.current);
+      insightsTimerRef.current = null;
+    }
+
+    if (displayWeek !== weekCount - 1) {
+      setInsightsPromptVisible(false);
+      setShowInsights(false);
+      return;
+    }
+
+    if (!showInsights) {
+      setInsightsPromptVisible(false);
+      insightsTimerRef.current = setTimeout(() => {
+        setInsightsPromptVisible(true);
+      }, 10000);
+    }
+  }, [displayWeek, weekCount]);
+
+  useEffect(() => {
+    return () => {
+      if (insightsTimerRef.current) clearTimeout(insightsTimerRef.current);
+    };
+  }, []);
 
   // ── One-time SVG scaffold ────────────────────────────────────────────────
   useEffect(() => {
@@ -420,6 +442,7 @@ export default function RevealLineChart() {
 
       // Dot + art group
       const g = dotsG.append("g").attr("data-track", name).style("opacity", 0)
+        .style("pointer-events", "none")
         .style("cursor", "pointer")
         .on("mouseenter", () => { hoveredRef.current = name; setHovered(name); })
         .on("mouseleave", () => { hoveredRef.current = null; setHovered(null); })
@@ -538,8 +561,7 @@ export default function RevealLineChart() {
 
     // ── Dots + album art labels ────────────────────────────────────────────
     const sorted    = [...activeNow].sort((a, b) => a.rank - b.rank);
-    const rawY      = sorted.map(d => ys(d.rank));
-    const resolvedY = resolveY(rawY, ART + 10);
+    const resolvedY = sorted.map((d) => clamp(ys(d.rank) - ART / 2, 0, dimsRef.current.iH - ART));
     const OFFSET_X  = 10;
 
     sorted.forEach((d, i) => {
@@ -557,6 +579,7 @@ export default function RevealLineChart() {
       const label   = d.name;
 
       g.style("opacity", alpha);
+      g.style("pointer-events", alpha > 0.001 ? "auto" : "none");
 
       g.select("circle.dot")
         .attr("cx", dotX).attr("cy", dotY).attr("r", isHov ? 7 : 5);
@@ -582,7 +605,9 @@ export default function RevealLineChart() {
     // Hide inactive tracks
     allTracks.forEach((_, name) => {
       if (!activeNow.some(a => a.name === name)) {
-        root.select(`g.dots-group g[data-track="${CSS.escape(name)}"]`).style("opacity", 0);
+        root.select(`g.dots-group g[data-track="${CSS.escape(name)}"]`)
+          .style("opacity", 0)
+          .style("pointer-events", "none");
       }
     });
   }, [allTracks, weekCount, weeks]);
@@ -654,10 +679,150 @@ export default function RevealLineChart() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", width: "100%", boxSizing: "border-box", background: "#0f0f11", display: "flex", flexDirection: "column", alignItems: "center", padding: "48px 24px 64px", fontFamily: "'DM Sans', sans-serif" }}>
+    <div className="rlc-shell" style={{ minHeight: "100vh", width: "100%", boxSizing: "border-box", background: "#0f0f11", display: "flex", flexDirection: "column", alignItems: "center", padding: "48px 24px 64px", fontFamily: "'DM Sans', sans-serif" }}>
       <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,700;1,400&display=swap" rel="stylesheet" />
+      <style>{`
+        .rlc-main {
+          transition: gap 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+        }
 
-      <div style={{ textAlign: "center", marginBottom: 40 }}>
+        .rlc-side-shell {
+          flex: 0 0 auto;
+          overflow: hidden;
+          transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+        }
+
+        .rlc-side-shell[data-open="false"] {
+          width: 0 !important;
+          opacity: 0;
+          pointer-events: none;
+        }
+
+        .rlc-side-shell[data-open="true"] {
+          opacity: 1;
+        }
+
+        .rlc-side-content {
+          width: 360px;
+          transform: translateX(-26px);
+          opacity: 0;
+          transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+        }
+
+        .rlc-side-shell[data-open="true"] .rlc-side-content {
+          transform: translateX(0);
+          opacity: 1;
+        }
+
+        .rlc-chart {
+          min-width: 0;
+          transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+        }
+
+        .rlc-chart.with-side {
+          transform: translateX(8px);
+        }
+
+        .rlc-prompt {
+          animation: rlcPromptIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        @keyframes rlcPromptIn {
+          from {
+            opacity: 0;
+            transform: translateY(18px) scale(0.98);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+
+        @media (max-width: 980px) {
+          .rlc-shell {
+            padding: 36px 18px 52px !important;
+          }
+
+          .rlc-main {
+            flex-direction: column;
+            align-items: stretch !important;
+          }
+
+          .rlc-side {
+            width: 100% !important;
+            max-width: 520px;
+            margin: 0 auto;
+          }
+
+          .rlc-side-shell[data-open="true"] {
+            width: 100% !important;
+          }
+
+          .rlc-side-content {
+            width: 100%;
+          }
+
+          .rlc-chart {
+            width: 100%;
+            transform: none !important;
+          }
+
+          .rlc-controls {
+            flex-wrap: wrap;
+            justify-content: center;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .rlc-shell {
+            padding: 28px 14px 42px !important;
+          }
+
+          .rlc-heading {
+            margin-bottom: 28px !important;
+          }
+
+          .rlc-prompt {
+            min-height: 220px !important;
+            padding: 22px 18px !important;
+          }
+
+          .rlc-prompt-title {
+            font-size: 28px !important;
+          }
+
+          .rlc-prompt-copy {
+            max-width: none !important;
+            font-size: 13px !important;
+          }
+
+          .rlc-chart {
+            padding: 20px 14px !important;
+          }
+
+          .rlc-controls {
+            gap: 10px !important;
+            margin-top: 28px !important;
+          }
+
+          .rlc-controls button {
+            min-width: auto !important;
+          }
+
+          .rlc-weekbar,
+          .rlc-weeklabels {
+            max-width: 100% !important;
+          }
+
+          .rlc-weeklabels {
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center !important;
+          }
+        }
+      `}</style>
+
+      <div className="rlc-heading" style={{ textAlign: "center", marginBottom: 40 }}>
         <div style={{ fontSize: 10, letterSpacing: 6, textTransform: "uppercase", color: "#e8a87c", marginBottom: 12 }}>Caleb's Listening History</div>
         <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: "clamp(26px,5vw,46px)", fontWeight: 700, color: "#f0ede8", margin: "0 0 10px", lineHeight: 1.1 }}>
           Caleb's Listening History
@@ -667,11 +832,50 @@ export default function RevealLineChart() {
         </p>
       </div>
 
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 20, width: "100%", maxWidth: 980 }}>
+      <div className="rlc-main" style={{ display: "flex", alignItems: "flex-start", gap: 20, width: "100%", maxWidth: 980 }}>
   
-      {/* Cards on the left — only show at end */}
-      {displayWeek === weekCount - 1 && chartRoyaltyTrack && longestStreakTrack && undisputedTrack && comebackKidTrack && (
-        <div style={{ flexShrink: 0, width: 280 }}>
+      {/* Cards on the left — gated behind a reveal prompt */}
+      {displayWeek === weekCount - 1 && (
+        <div className="rlc-side-shell" data-open={insightsPromptVisible || showInsights ? "true" : "false"} style={{ width: insightsPromptVisible || showInsights ? 360 : 0 }}>
+          <div className="rlc-side-content rlc-side">
+      {!showInsights && insightsPromptVisible && (
+          <button
+            className="rlc-prompt"
+            onClick={() => {
+              setInsightsPromptVisible(true);
+              setShowInsights(true);
+            }}
+            style={{
+              width: "100%",
+              minHeight: 260,
+              padding: "28px 24px",
+              borderRadius: 22,
+              border: "1px solid rgba(232,168,124,0.18)",
+              background: "linear-gradient(180deg, rgba(232,168,124,0.12) 0%, rgba(255,255,255,0.03) 100%)",
+              boxShadow: "0 28px 60px rgba(0,0,0,0.32)",
+              color: "#f0ede8",
+              cursor: "pointer",
+              textAlign: "left",
+              transition: "transform 0.2s ease, border-color 0.2s ease, background 0.2s ease",
+            }}
+          >
+            <div style={{ fontSize: 10, letterSpacing: 5, textTransform: "uppercase", color: "#e8a87c", marginBottom: 18 }}>
+              Final Reveal
+            </div>
+            <div className="rlc-prompt-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: 34, lineHeight: 1.05, marginBottom: 14 }}>
+              Your insights are ready
+            </div>
+            <p className="rlc-prompt-copy" style={{ margin: 0, fontSize: 14, lineHeight: 1.7, color: "rgba(240,237,232,0.58)", maxWidth: 260 }}>
+              See the biggest patterns from your listening history, including streaks, re-entries, and chart royalty.
+            </p>
+            <div style={{ marginTop: 26, display: "inline-flex", alignItems: "center", gap: 10, color: "#0f0f11", background: "#e8a87c", borderRadius: 999, padding: "12px 18px", fontSize: 12, fontWeight: 700, letterSpacing: 2, textTransform: "uppercase" }}>
+              Click to view
+              <span style={{ fontSize: 14 }}>→</span>
+            </div>
+          </button>
+      )}
+
+      {showInsights && chartRoyaltyTrack && longestStreakTrack && undisputedTrack && comebackKidTrack && (
       <InsightCards data={{
         chartRoyalty: {
           track: chartRoyaltyTrack,
@@ -690,17 +894,19 @@ export default function RevealLineChart() {
           reEntries: 2
         },
       }} />
+      )}
+          </div>
         </div>
       )}
 
       {/* Chart on the right */}
-      <div ref={containerRef} style={{ flex: 1, background: "rgba(255,255,255,0.015)", borderRadius: 20, padding: "28px 20px", border: "1px solid rgba(255,255,255,0.04)", boxShadow: "0 40px 80px rgba(0,0,0,0.5)" }}>
+      <div className={`rlc-chart ${(insightsPromptVisible || showInsights) && displayWeek === weekCount - 1 ? "with-side" : ""}`} ref={containerRef} style={{ flex: 1, background: "rgba(255,255,255,0.015)", borderRadius: 20, padding: "28px 20px", border: "1px solid rgba(255,255,255,0.04)", boxShadow: "0 40px 80px rgba(0,0,0,0.5)" }}>
         <svg ref={svgRef} style={{ display: "block", overflow: "visible" }} />
       </div>
 
     </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 36 }}>
+      <div className="rlc-controls" style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 36 }}>
         <button onClick={() => goTo(0)} disabled={displayWeek === 0} style={ghostBtn(displayWeek === 0)}>↺ Reset</button>
         <button onClick={() => goTo(Math.max(0, targetRef.current - 1))} disabled={displayWeek === 0} style={ghostBtn(displayWeek === 0)}>‹ Prev</button>
         <button onClick={togglePlay} style={{
@@ -714,7 +920,7 @@ export default function RevealLineChart() {
         <button onClick={() => goTo(Math.min(weekCount - 1, targetRef.current + 1))} disabled={displayWeek === weekCount - 1} style={ghostBtn(displayWeek === weekCount - 1)}>Next ›</button>
       </div>
 
-      <div style={{ width: "100%", maxWidth: 980, marginTop: 24, display: "flex", gap: 4 }}>
+      <div className="rlc-weekbar" style={{ width: "100%", maxWidth: 980, marginTop: 24, display: "flex", gap: 4 }}>
         {weeks.map((_, i) => (
           <button key={i} onClick={() => goTo(i)} style={{
             flex: 1, height: 3, border: "none", borderRadius: 100, padding: 0, cursor: "pointer",
@@ -723,7 +929,7 @@ export default function RevealLineChart() {
           }} />
         ))}
       </div>
-      <div style={{ width: "100%", maxWidth: 980, display: "flex", justifyContent: "space-between", marginTop: 8 }}>
+      <div className="rlc-weeklabels" style={{ width: "100%", maxWidth: 980, display: "flex", justifyContent: "space-between", marginTop: 8 }}>
         {weeks.map((_, i) => (
           <span key={i} style={{ fontSize: 10, color: i === displayWeek ? "#e8a87c" : "#2a2a2a", letterSpacing: 1, fontFamily: "'DM Mono', monospace", transition: "color 0.3s ease" }}>Wk {i + 1}</span>
         ))}
