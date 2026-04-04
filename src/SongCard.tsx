@@ -10,9 +10,10 @@ interface SongCardProps {
     rank?: number | null;
   } | null;
   onClose: () => void;
+  alignLeft?: boolean;
 }
 
-export default function SongCard({ song, onClose }: SongCardProps) {
+export default function SongCard({ song, onClose, alignLeft = false }: SongCardProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [visible, setVisible] = useState(false);
@@ -106,7 +107,6 @@ export default function SongCard({ song, onClose }: SongCardProps) {
         .sc-card {
           position: fixed;
           bottom: 32px;
-          right: 32px;
           width: 320px;
           background: #0a0a0a;
           border: 1px solid rgba(255,255,255,0.08);
@@ -362,7 +362,10 @@ export default function SongCard({ song, onClose }: SongCardProps) {
       `}</style>
 
       <div className="sc-overlay">
-        <div className={`sc-card ${visible ? "visible" : ""}`}>
+        <div
+          className={`sc-card ${visible ? "visible" : ""}`}
+          style={alignLeft ? { left: 32, right: "auto" } : { right: 32, left: "auto" }}
+        >
           {/* Art */}
           <div className="sc-art-wrapper">
             {song.coverArt ? (

@@ -1,18 +1,18 @@
 import { useState, useEffect, useRef } from "react";
 
 interface InsightTrack {
-  songName: string;
-  artist: string;
-  coverArt: string;
+  Name: string;
+  Artist: string;
+  CoverArt: string;
   previewUrl?: string | null;
-  score?: number;
+  weeks?: number;
 }
 
 interface InsightData {
-  chartRoyalty: { track: InsightTrack; weeksAtNumber1: number };
+  chartRoyalty: { track: InsightTrack; weeks: number };
   longestStreak: { track: InsightTrack; weeks: number; startWeek: number; endWeek: number };
-  undisputed: { track: InsightTrack; consecutiveWeeks: number; startWeek: number; endWeek: number };
-  comebackKid: { track: InsightTrack; reEntries: number };
+  undisputed: { track: InsightTrack; weeks: number; startWeek: number; endWeek: number };
+  comebackKid: { track: InsightTrack; weeks: number };
 }
 
 interface InsightCardsProps {
@@ -468,8 +468,8 @@ function InsightCard({
       style={{ ["--card-glow" as string]: `radial-gradient(ellipse at 50% 0%, ${config.glowColor} 0%, transparent 70%)` }}
     >
       <div className="ic-art-strip">
-        <div className="ic-art-blur" style={{ backgroundImage: `url(${config.track.coverArt})` }} />
-        <img src={config.track.coverArt} alt={config.track.songName} className="ic-art-img" />
+        <div className="ic-art-blur" style={{ backgroundImage: `url(${config.track.CoverArt})` }} />
+        <img src={config.track.CoverArt} alt={config.track.Name} className="ic-art-img" />
         <div className="ic-badge" style={{ color: config.accentColor, borderColor: `${config.accentColor}40`, background: `${config.accentColor}15` }}>
           {config.badgeText}
         </div>
@@ -477,8 +477,8 @@ function InsightCard({
 
       <div className="ic-body">
         <div className="ic-label"><span>{config.icon}</span>{config.label}</div>
-        <div className="ic-track-name" title={config.track.songName}>{config.track.songName}</div>
-        <div className="ic-artist">{config.track.artist}</div>
+        <div className="ic-track-name" title={config.track.Name}>{config.track.Name}</div>
+        <div className="ic-artist">{config.track.Artist}</div>
 
         {/* Play button + waveform */}
         <div className="ic-controls">
@@ -581,8 +581,8 @@ export default function InsightCards({ data }: InsightCardsProps) {
     {
       label: "Chart Royalty", icon: "♛", accentColor: "#f5c842", glowColor: "rgba(245,200,66,0.12)",
       badgeText: "Most #1 Weeks", track: data.chartRoyalty.track,
-      statNumber: data.chartRoyalty.weeksAtNumber1,
-      statUnit: `week${data.chartRoyalty.weeksAtNumber1 !== 1 ? "s" : ""} at #1`, delay: 0,
+      statNumber: data.chartRoyalty.weeks,
+      statUnit: `week${data.chartRoyalty.weeks !== 1 ? "s" : ""} at #1`, delay: 0,
     },
     {
       label: "Unbreakable", icon: "⬡", accentColor: "#6ee7b7", glowColor: "rgba(110,231,183,0.10)",
@@ -594,16 +594,16 @@ export default function InsightCards({ data }: InsightCardsProps) {
     {
       label: "Undisputed", icon: "◈", accentColor: "#f87171", glowColor: "rgba(248,113,113,0.10)",
       badgeText: "Consecutive #1s", track: data.undisputed.track,
-      statNumber: data.undisputed.consecutiveWeeks,
-      statUnit: `week${data.undisputed.consecutiveWeeks !== 1 ? "s" : ""} straight at #1`,
+      statNumber: data.undisputed.weeks,
+      statUnit: `week${data.undisputed.weeks !== 1 ? "s" : ""} straight at #1`,
       weekRange: { start: data.undisputed.startWeek, end: data.undisputed.endWeek }, delay: 0,
     },
     {
       label: "Comeback Kid", icon: "↺", accentColor: "#a78bfa", glowColor: "rgba(167,139,250,0.10)",
       badgeText: "Most Re-entries", track: data.comebackKid.track,
-      statNumber: data.comebackKid.reEntries,
-      statUnit: `re-entr${data.comebackKid.reEntries !== 1 ? "ies" : "y"} into top 10`,
-      comebackCount: data.comebackKid.reEntries, delay: 80,
+      statNumber: data.comebackKid.weeks,
+      statUnit: `re-entr${data.comebackKid.weeks !== 1 ? "ies" : "y"} into top 10`,
+      comebackCount: data.comebackKid.weeks, delay: 80,
     },
   ];
 
