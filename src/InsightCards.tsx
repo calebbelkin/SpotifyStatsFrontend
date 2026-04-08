@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { getInsightTrackColors, hexToRgba, type InsightData as SharedInsightData } from "./insightColors";
 
 interface InsightTrack {
   Name: string;
@@ -8,15 +9,31 @@ interface InsightTrack {
   weeks?: number;
 }
 
-interface InsightData {
-  chartRoyalty: { track: InsightTrack; weeks: number };
-  longestStreak: { track: InsightTrack; weeks: number; startWeek: number; endWeek: number };
-  undisputed: { track: InsightTrack; weeks: number; startWeek: number; endWeek: number };
-  comebackKid: { track: InsightTrack; weeks: number };
+interface InsightMetric {
+  track: InsightTrack;
+  weeks: number;
+  relevantWeeks: number[];
+  startWeek: number | null;
+  endWeek: number | null;
+}
+
+interface InsightData extends SharedInsightData {
+  chartRoyalty: InsightMetric;
+  longestStreak: InsightMetric;
+  undisputed: InsightMetric;
+  comebackKid: InsightMetric;
+}
+
+export interface ActiveInsight {
+  trackName: string | null;
+  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid";
+  relevantWeeks: number[];
+  startWeek: number | null;
 }
 
 interface InsightCardsProps {
   data: InsightData;
+  onActiveInsightChange?: (insight: ActiveInsight | null) => void;
 }
 
 const STYLES = `
@@ -338,6 +355,7 @@ const STYLES = `
 `;
 
 interface CardConfig {
+  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid";
   label: string;
   icon: string;
   accentColor: string;
@@ -347,8 +365,23 @@ interface CardConfig {
   statNumber: string | number;
   statUnit: string;
   weekRange?: { start: number; end: number };
+  relevantWeeks?: number[];
+  startWeek?: number | null;
   comebackCount?: number;
   delay: number;
+}
+
+function getWeekRange(metric: InsightMetric): { start: number; end: number } | undefined {
+  if (typeof metric.startWeek === "number" && typeof metric.endWeek === "number") {
+    return { start: metric.startWeek, end: metric.endWeek };
+  }
+
+  return undefined;
+}
+
+function formatRelevantWeeks(weeks: number[]): string | null {
+  if (weeks.length === 0) return null;
+  return `Weeks ${weeks.join(", ")}`;
 }
 
 const BAR_HEIGHTS = [40, 60, 80, 55, 90, 70, 45, 85, 65, 75, 50, 95, 60, 40, 80, 55, 70, 45];
@@ -551,13 +584,26 @@ function InsightCard({
           </div>
         )}
 
+        {config.relevantWeeks && config.relevantWeeks.length > 0 && (
+          <div className="ic-week-range">
+            <div className="ic-week-dot" style={{ background: config.accentColor }} />
+            <span className="ic-week-text">{formatRelevantWeeks(config.relevantWeeks)}</span>
+          </div>
+        )}
+
+        {config.kind === "comebackKid" && typeof config.startWeek === "number" && (
+          <div className="ic-week-range">
+            <span className="ic-week-text">First week · Wk {config.startWeek}</span>
+          </div>
+        )}
+
         {config.comebackCount !== undefined && (
           <div className="ic-comeback-pips">
-            {Array.from({ length: Math.min(config.comebackCount + 1, 12) }).map((_, i) => (
+            {Array.from({ length: Math.min(config.comebackCount, 12) }).map((_, i) => (
               <div
                 key={i}
-                className={`ic-pip ${i <= config.comebackCount! ? "filled" : ""}`}
-                style={{ background: i <= config.comebackCount! ? config.accentColor : undefined, animationDelay: `${i * 80}ms` }}
+                className="ic-pip filled"
+                style={{ background: config.accentColor, animationDelay: `${i * 80}ms` }}
               />
             ))}
           </div>
@@ -567,10 +613,11 @@ function InsightCard({
   );
 }
 
-export default function InsightCards({ data }: InsightCardsProps) {
+export default function InsightCards({ data, onActiveInsightChange }: InsightCardsProps) {
   const [page, setPage] = useState(0);
   const [resetSignal, setResetSignal] = useState(0);
   const totalPages = 4;
+  const insightTrackColors = getInsightTrackColors(data);
 
   const goToPage = (nextPage: number) => {
     setResetSignal((value) => value + 1);
@@ -579,33 +626,53 @@ export default function InsightCards({ data }: InsightCardsProps) {
 
   const cards: CardConfig[] = [
     {
-      label: "Chart Royalty", icon: "♛", accentColor: "#f5c842", glowColor: "rgba(245,200,66,0.12)",
+      kind: "chartRoyalty",
+      label: "Chart Royalty", icon: "♛", accentColor: insightTrackColors.get(data.chartRoyalty.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.chartRoyalty.track.Name)!, 0.12),
       badgeText: "Most #1 Weeks", track: data.chartRoyalty.track,
       statNumber: data.chartRoyalty.weeks,
       statUnit: `week${data.chartRoyalty.weeks !== 1 ? "s" : ""} at #1`, delay: 0,
     },
     {
-      label: "Unbreakable", icon: "⬡", accentColor: "#6ee7b7", glowColor: "rgba(110,231,183,0.10)",
+      kind: "longestStreak",
+      label: "Unbreakable", icon: "⬡", accentColor: insightTrackColors.get(data.longestStreak.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.longestStreak.track.Name)!, 0.1),
       badgeText: "Longest Streak", track: data.longestStreak.track,
       statNumber: data.longestStreak.weeks,
       statUnit: `consecutive week${data.longestStreak.weeks !== 1 ? "s" : ""}`,
-      weekRange: { start: data.longestStreak.startWeek, end: data.longestStreak.endWeek }, delay: 80,
+      weekRange: getWeekRange(data.longestStreak), delay: 80,
     },
     {
-      label: "Undisputed", icon: "◈", accentColor: "#f87171", glowColor: "rgba(248,113,113,0.10)",
+      kind: "undisputed",
+      label: "Undisputed", icon: "◈", accentColor: insightTrackColors.get(data.undisputed.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.undisputed.track.Name)!, 0.1),
       badgeText: "Consecutive #1s", track: data.undisputed.track,
       statNumber: data.undisputed.weeks,
       statUnit: `week${data.undisputed.weeks !== 1 ? "s" : ""} straight at #1`,
-      weekRange: { start: data.undisputed.startWeek, end: data.undisputed.endWeek }, delay: 0,
+      weekRange: getWeekRange(data.undisputed), delay: 0,
     },
     {
-      label: "Comeback Kid", icon: "↺", accentColor: "#a78bfa", glowColor: "rgba(167,139,250,0.10)",
+      kind: "comebackKid",
+      label: "Comeback Kid", icon: "↺", accentColor: insightTrackColors.get(data.comebackKid.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.comebackKid.track.Name)!, 0.1),
       badgeText: "Most Re-entries", track: data.comebackKid.track,
       statNumber: data.comebackKid.weeks,
       statUnit: `re-entr${data.comebackKid.weeks !== 1 ? "ies" : "y"} into top 10`,
-      comebackCount: data.comebackKid.weeks, delay: 80,
+      relevantWeeks: data.comebackKid.relevantWeeks,
+      startWeek: data.comebackKid.startWeek,
+      comebackCount: data.comebackKid.relevantWeeks.length || data.comebackKid.weeks, delay: 80,
     },
   ];
+
+  useEffect(() => {
+    const activeCard = cards[page];
+    onActiveInsightChange?.({
+      trackName: activeCard?.track.Name ?? null,
+      kind: activeCard.kind,
+      relevantWeeks: activeCard.relevantWeeks ?? [],
+      startWeek: activeCard.startWeek ?? null,
+    });
+
+    return () => {
+      onActiveInsightChange?.(null);
+    };
+  }, [cards, onActiveInsightChange, page]);
 
   return (
     <>

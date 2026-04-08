@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
 import SongCard from "./SongCard";
-import InsightCards from "./InsightCards";
+import InsightCards, { type ActiveInsight } from "./InsightCards";
+import { getInsightTrackColors } from "./insightColors";
 
 interface Track {
   name: string;
@@ -39,11 +40,19 @@ interface InsightTrack {
   weeks?: number;
 }
 
+interface InsightMetric {
+  track: InsightTrack;
+  weeks: number;
+  relevantWeeks: number[];
+  startWeek: number | null;
+  endWeek: number | null;
+}
+
 interface InsightData {
-  chartRoyalty: { track: InsightTrack; weeks: number };
-  longestStreak: { track: InsightTrack; weeks: number; startWeek: number; endWeek: number };
-  undisputed: { track: InsightTrack; weeks: number; startWeek: number; endWeek: number };
-  comebackKid: { track: InsightTrack; weeks: number };
+  chartRoyalty: InsightMetric;
+  longestStreak: InsightMetric;
+  undisputed: InsightMetric;
+  comebackKid: InsightMetric;
 }
 
 interface WeeklyPayload {
@@ -161,6 +170,110 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+function buildSegmentPath(
+  lineGen: (points: [number, number][]) => string | null,
+  segments: [number, number][][]
+): string | null {
+  const paths = segments
+    .map((segment) => {
+      if (segment.length === 0) return null;
+      if (segment.length === 1) {
+        const [[x, y]] = segment;
+        return `M${x},${y}`;
+      }
+      return lineGen(segment);
+    })
+    .filter((path): path is string => Boolean(path));
+
+  return paths.length > 0 ? paths.join(" ") : null;
+}
+
+function getComebackBridgePath({
+  lineGen,
+  weeks,
+  trackName,
+  startWeek,
+  relevantWeeks,
+  xs,
+  ys,
+  chartHeight,
+}: {
+  lineGen: (points: [number, number][]) => string | null;
+  weeks: Track[][];
+  trackName: string;
+  startWeek: number | null;
+  relevantWeeks: number[];
+  xs: (value: number) => number;
+  ys: (value: number) => number;
+  chartHeight: number;
+}): string | null {
+  if (typeof startWeek !== "number" || relevantWeeks.length === 0) return null;
+
+  const startIndex = startWeek - 1;
+  const comebackIndex = [...relevantWeeks]
+    .sort((a, b) => a - b)
+    .map((week) => week - 1)
+    .find((weekIndex) => weekIndex > startIndex);
+
+  if (comebackIndex === undefined) return null;
+
+  const startRank = rankAt(weeks, trackName, startIndex);
+  const comebackRank = rankAt(weeks, trackName, comebackIndex);
+  if (startRank === null || comebackRank === null) return null;
+
+  const startPoint: [number, number] = [xs(startIndex), ys(startRank)];
+  const comebackPoint: [number, number] = [xs(comebackIndex), ys(comebackRank)];
+  const span = comebackPoint[0] - startPoint[0];
+  const hiddenDepth = chartHeight + 88;
+  const leftDropPoint: [number, number] = [
+    startPoint[0] + span * 0.18,
+    hiddenDepth,
+  ];
+  const rightRisePoint: [number, number] = [
+    comebackPoint[0] - span * 0.18,
+    hiddenDepth,
+  ];
+
+  return lineGen([startPoint, leftDropPoint, rightRisePoint, comebackPoint]);
+}
+
+function getInsightAnchorPoint({
+  weeks,
+  trackName,
+  activeInsight,
+  maxWeekIndex,
+}: {
+  weeks: Track[][];
+  trackName: string;
+  activeInsight: ActiveInsight | null;
+  maxWeekIndex: number;
+}): { weekIndex: number; rank: number } | null {
+  if (!activeInsight || activeInsight.trackName !== trackName || maxWeekIndex < 0) return null;
+
+  const preferredWeekIndexes = [
+    ...activeInsight.relevantWeeks.map((week) => week - 1),
+    activeInsight.startWeek !== null ? activeInsight.startWeek - 1 : null,
+  ]
+    .filter((weekIndex): weekIndex is number => weekIndex !== null && weekIndex >= 0 && weekIndex <= maxWeekIndex)
+    .sort((a, b) => b - a);
+
+  for (const weekIndex of preferredWeekIndexes) {
+    const rank = rankAt(weeks, trackName, weekIndex);
+    if (rank !== null) {
+      return { weekIndex, rank };
+    }
+  }
+
+  for (let weekIndex = maxWeekIndex; weekIndex >= 0; weekIndex -= 1) {
+    const rank = rankAt(weeks, trackName, weekIndex);
+    if (rank !== null) {
+      return { weekIndex, rank };
+    }
+  }
+
+  return null;
+}
+
 const MARGIN = { top: 24, right: 80, bottom: 44, left: 48 };
 const ART = 26;
 const ANIM_MS = 1500;
@@ -171,7 +284,15 @@ export default function RevealLineChart() {
   const [weeks, setWeeks] = useState<Track[][]>([]);
   const [insights, setInsights] = useState<InsightData | null>(null);
   const allTracks = useMemo(() => getAllTracks(weeks), [weeks]);
+  const insightTrackColors = useMemo(
+    () => (insights ? getInsightTrackColors(insights) : new Map<string, string>()),
+    [insights]
+  );
   const weekCount = weeks.length;
+
+  const getTrackColor = useCallback((name: string) => {
+    return insightTrackColors.get(name) ?? getColor(name);
+  }, [insightTrackColors]);
 
   // All animation state in refs — zero re-renders during animation
   const progressRef  = useRef(0);
@@ -191,6 +312,7 @@ export default function RevealLineChart() {
   const [, setHovered]                = useState<string | null>(null);
   const [insightsPromptVisible, setInsightsPromptVisible] = useState(false);
   const [showInsights, setShowInsights] = useState(false);
+  const [activeInsight, setActiveInsight] = useState<ActiveInsight | null>(null);
   const [selectedSong, setSelectedSong] = useState<{
     name: string;
     artist: string;
@@ -269,6 +391,7 @@ export default function RevealLineChart() {
     setDisplayWeek(0);
     setInsightsPromptVisible(false);
     setShowInsights(false);
+    setActiveInsight(null);
     setSelectedSong(null);
     hoveredRef.current = null;
 
@@ -288,6 +411,7 @@ export default function RevealLineChart() {
     if (displayWeek !== weekCount - 1) {
       setInsightsPromptVisible(false);
       setShowInsights(false);
+      setActiveInsight(null);
       return;
     }
 
@@ -381,7 +505,7 @@ export default function RevealLineChart() {
 
         linesG.append("path")
           .attr("data-track", name).attr("fill", "none")
-          .attr("stroke", getColor(name)).attr("stroke-linecap", "round")
+          .attr("stroke", getTrackColor(name)).attr("stroke-linecap", "round")
           .attr("stroke-linejoin", "round").attr("opacity", 0);
 
         defs.append("clipPath").attr("id", `clip-${safeId}`)
@@ -405,10 +529,10 @@ export default function RevealLineChart() {
           });
 
         g.append("circle").attr("class", "dot").attr("r", 5)
-          .attr("fill", getColor(name)).attr("stroke", "#0f0f11").attr("stroke-width", 1.5);
+          .attr("fill", getTrackColor(name)).attr("stroke", "#0f0f11").attr("stroke-width", 1.5);
 
         g.append("line").attr("class", "leader")
-          .attr("stroke", getColor(name)).attr("stroke-width", 1)
+          .attr("stroke", getTrackColor(name)).attr("stroke-width", 1)
           .attr("stroke-dasharray", "2,4").attr("opacity", 0);
 
         g.append("image").attr("class", "art")
@@ -419,11 +543,11 @@ export default function RevealLineChart() {
 
         g.append("rect").attr("class", "art-border")
           .attr("width", ART).attr("height", ART).attr("rx", 4)
-          .attr("fill", "none").attr("stroke", getColor(name))
+          .attr("fill", "none").attr("stroke", getTrackColor(name))
           .attr("stroke-width", 1.5).attr("opacity", 0.5);
 
         g.append("text").attr("class", "label-name")
-          .attr("text-anchor", "middle").attr("fill", getColor(name))
+          .attr("text-anchor", "middle").attr("fill", getTrackColor(name))
           .style("font-family", "'DM Sans', sans-serif")
           .style("font-size", "10px").style("font-weight", "600");
       });
@@ -445,7 +569,7 @@ export default function RevealLineChart() {
       observer.disconnect();
       if (frameId !== null) cancelAnimationFrame(frameId);
     };
-  }, [allTracks, setHovered, weekCount, weeks, isInsightsPanelOpen]);
+  }, [allTracks, getTrackColor, setHovered, weekCount, weeks, isInsightsPanelOpen]);
 
   // ── Core draw — runs every rAF frame ─────────────────────────────────────
   const draw = useCallback((progress: number) => {
@@ -491,30 +615,71 @@ export default function RevealLineChart() {
       .curve(d3.curveCatmullRom.alpha(0.5));
 
     allTracks.forEach((_, name) => {
-      const isHov    = hoveredRef.current === name;
+      const highlightedTrack = hoveredRef.current ?? activeInsight?.trackName ?? null;
+      const isHov    = highlightedTrack === name;
       const isActive = activeNow.some(a => a.name === name);
       const path     = root.select(`g.lines-group path[data-track="${CSS.escape(name)}"]`);
 
-      // Collect all revealed integer points
-      const pts: [number, number][] = [];
+      // Build contiguous visible segments so re-entries don't connect across hidden gaps.
+      const segments: [number, number][][] = [];
+      let currentSegment: [number, number][] = [];
       for (let w = 0; w <= Math.min(floorW, weekCount - 1); w++) {
         const r = rankAt(weeks, name, w);
-        if (r !== null) pts.push([xs(w), ys(r)]);
+        if (r === null) {
+          if (currentSegment.length > 0) {
+            segments.push(currentSegment);
+            currentSegment = [];
+          }
+          continue;
+        }
+
+        currentSegment.push([xs(w), ys(r)]);
       }
+
       // Add live interpolated tip
+      const r0 = rankAt(weeks, name, floorW);
+      const r1 = rankAt(weeks, name, floorW + 1);
       const tipRank = interpRank(name);
       if (tipRank !== null && fracT > 0 && floorW < weekCount - 1) {
-        pts.push([xs(cappedProgress), ys(tipRank)]);
+        const tipPoint: [number, number] = [xs(cappedProgress), ys(tipRank)];
+
+        if (r0 !== null) {
+          currentSegment.push(tipPoint);
+        } else if (r1 !== null) {
+          if (currentSegment.length > 0) {
+            segments.push(currentSegment);
+          }
+          currentSegment = [tipPoint];
+        }
       }
 
-      if (pts.length === 0) { path.attr("opacity", 0); return; }
+      if (currentSegment.length > 0) {
+        segments.push(currentSegment);
+      }
 
-      const baseOpacity = hoveredRef.current
+      const pathData = buildSegmentPath(lineGen, segments);
+      if (!pathData) { path.attr("opacity", 0); return; }
+
+      const comebackBridgePath =
+        activeInsight?.kind === "comebackKid" && activeInsight.trackName === name
+          ? getComebackBridgePath({
+              lineGen,
+              weeks,
+              trackName: name,
+              startWeek: activeInsight.startWeek,
+              relevantWeeks: activeInsight.relevantWeeks,
+              xs,
+              ys,
+              chartHeight: dimsRef.current.iH,
+            })
+          : null;
+
+      const baseOpacity = highlightedTrack
         ? (isHov ? 1 : 0.05)
         : (isActive ? 0.82 : 0.15);
 
       path
-        .attr("d", pts.length > 1 ? lineGen(pts)! : `M${pts[0][0]},${pts[0][1]}`)
+        .attr("d", comebackBridgePath ? `${pathData} ${comebackBridgePath}` : pathData)
         .attr("stroke-width", isHov ? 3.5 : 2)
         .attr("opacity", baseOpacity);
     });
@@ -529,13 +694,14 @@ export default function RevealLineChart() {
       const g      = root.select(`g.dots-group g[data-track="${CSS.escape(d.name)}"]`);
       if (g.empty()) return;
 
-      const isHov   = hoveredRef.current === d.name;
+      const highlightedTrack = hoveredRef.current ?? activeInsight?.trackName ?? null;
+      const isHov   = highlightedTrack === d.name;
       const dotX    = xs(cappedProgress);
       const dotY    = ys(d.rank);
       const labelY  = resolvedY[i];
       const labelX  = dotX + OFFSET_X;
       const hasGap  = Math.abs(dotY - (labelY + ART / 2)) > 8;
-      const alpha   = hoveredRef.current ? (isHov ? 1 : 0.06) : d.alpha;
+      const alpha   = highlightedTrack ? (isHov ? 1 : 0.06) : d.alpha;
       const label   = d.name;
 
       g.style("opacity", alpha);
@@ -562,19 +728,81 @@ export default function RevealLineChart() {
         .attr("y", labelY + ART + 11);
     });
 
+    const highlightedTrack = hoveredRef.current ?? activeInsight?.trackName ?? null;
+    const inactiveHighlightedTrack =
+      highlightedTrack && !activeNow.some((track) => track.name === highlightedTrack)
+        ? highlightedTrack
+        : null;
+
+    if (inactiveHighlightedTrack) {
+      const anchor = getInsightAnchorPoint({
+        weeks,
+        trackName: inactiveHighlightedTrack,
+        activeInsight,
+        maxWeekIndex: Math.min(floorW, weekCount - 1),
+      });
+
+      if (anchor) {
+        const safeId = inactiveHighlightedTrack.replace(/[^a-zA-Z0-9]/g, "_");
+        const g = root.select(`g.dots-group g[data-track="${CSS.escape(inactiveHighlightedTrack)}"]`);
+
+        if (!g.empty()) {
+          const dotX = xs(anchor.weekIndex);
+          const dotY = ys(anchor.rank);
+          const labelY = clamp(dotY - ART / 2, 0, dimsRef.current.iH - ART);
+          const labelX = dotX + OFFSET_X;
+          const hasGap = Math.abs(dotY - (labelY + ART / 2)) > 8;
+
+          g.style("opacity", 1);
+          g.style("pointer-events", "auto");
+
+          g.select("circle.dot")
+            .attr("cx", dotX)
+            .attr("cy", dotY)
+            .attr("r", 7);
+
+          g.select("line.leader")
+            .attr("x1", dotX + 6)
+            .attr("y1", dotY)
+            .attr("x2", labelX)
+            .attr("y2", labelY + ART / 2)
+            .attr("opacity", hasGap ? 0.35 : 0);
+
+          svg.select(`#clip-${safeId} rect`).attr("x", labelX).attr("y", labelY);
+
+          g.select("image.art").attr("x", labelX).attr("y", labelY);
+          g.select("rect.art-border")
+            .attr("x", labelX)
+            .attr("y", labelY)
+            .attr("opacity", 1);
+
+          g.select("text.label-name")
+            .text(inactiveHighlightedTrack)
+            .attr("x", labelX + ART / 2)
+            .attr("y", labelY + ART + 11)
+            .attr("opacity", 1);
+        }
+      }
+    }
+
     // Hide inactive tracks
     allTracks.forEach((_, name) => {
       if (!activeNow.some(a => a.name === name)) {
+        if (name === inactiveHighlightedTrack) return;
         root.select(`g.dots-group g[data-track="${CSS.escape(name)}"]`)
           .style("opacity", 0)
           .style("pointer-events", "none");
       }
     });
-  }, [allTracks, weekCount, weeks]);
+  }, [activeInsight, allTracks, weekCount, weeks]);
 
   useEffect(() => {
     drawRef.current = draw;
   }, [draw]);
+
+  useEffect(() => {
+    draw(progressRef.current);
+  }, [activeInsight, draw]);
 
   // ── Animate to a target week ──────────────────────────────────────────────
   const animateTo = useCallback((target: number) => {
@@ -844,7 +1072,7 @@ export default function RevealLineChart() {
       )}
 
       {showInsights && insights && (
-      <InsightCards data={insights} />
+      <InsightCards data={insights} onActiveInsightChange={setActiveInsight} />
       )}
           </div>
         </div>
