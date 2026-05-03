@@ -7,7 +7,8 @@ const port = Number(process.env.PORT) || 3001;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const distDir = path.join(__dirname, "dist");
-const weeklyDataUrl = process.env.WEEKLY_DATA_URL || "https://spotifyuserstats-production.up.railway.app/insights";
+const railwayBaseUrl = process.env.RAILWAY_BASE_URL || "https://spotifyuserstats-production.up.railway.app";
+const weeklyDataUrl = `${railwayBaseUrl}/insights`;
 
 app.use(express.json());
 
@@ -49,6 +50,9 @@ async function handleInsightsRequest(_req, res) {
 
 app.get("/api/insights", handleInsightsRequest);
 app.get("/api/databyweek", handleInsightsRequest);
+app.get("/login", (_req, res) => {
+  res.redirect(`${railwayBaseUrl}/insights`);
+});
 
 app.use(express.static(distDir));
 

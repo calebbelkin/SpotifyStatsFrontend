@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-const weeklyDataUrl =
-  process.env.WEEKLY_DATA_URL ?? 'https://spotifyuserstats-production.up.railway.app'
+const railwayBaseUrl =
+  process.env.RAILWAY_BASE_URL ?? 'https://spotifyuserstats-production.up.railway.app'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -10,9 +10,14 @@ export default defineConfig({
   server: {
     proxy: {
       '/api/insights': {
-        target: weeklyDataUrl,
+        target: railwayBaseUrl,
         changeOrigin: true,
         rewrite: () => '/insights',
+      },
+      '/login': {
+        target: railwayBaseUrl,
+        changeOrigin: true,
+        rewrite: () => '/login',
       },
     },
   },

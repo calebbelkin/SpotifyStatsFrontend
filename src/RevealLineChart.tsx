@@ -332,7 +332,7 @@ export default function RevealLineChart() {
   useEffect(() => {
     const loadWeeks = async () => {
       try {
-        const response = await fetch("/api/insights", {
+        const response = await fetch("/insights", {
           method: "GET",
           headers: {
             "Content-Type": "application/json",

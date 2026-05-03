@@ -10,7 +10,7 @@ interface InsightTrack {
 }
 
 interface InsightMetric {
-  track: InsightTrack;
+  track?: InsightTrack | null;
   weeks: number;
   relevantWeeks: number[];
   startWeek: number | null;
@@ -371,6 +371,10 @@ interface CardConfig {
   delay: number;
 }
 
+function hasInsightTrack(track: InsightMetric["track"]): track is InsightTrack {
+  return Boolean(track && typeof track.Name === "string" && track.Name.length > 0);
+}
+
 function getWeekRange(metric: InsightMetric): { start: number; end: number } | undefined {
   if (typeof metric.startWeek === "number" && typeof metric.endWeek === "number") {
     return { start: metric.startWeek, end: metric.endWeek };
@@ -616,7 +620,6 @@ function InsightCard({
 export default function InsightCards({ data, onActiveInsightChange }: InsightCardsProps) {
   const [page, setPage] = useState(0);
   const [resetSignal, setResetSignal] = useState(0);
-  const totalPages = 4;
   const insightTrackColors = getInsightTrackColors(data);
 
   const goToPage = (nextPage: number) => {
@@ -624,46 +627,94 @@ export default function InsightCards({ data, onActiveInsightChange }: InsightCar
     setPage(nextPage);
   };
 
-  const cards: CardConfig[] = [
-    {
+  const cards: CardConfig[] = [];
+
+  if (hasInsightTrack(data.chartRoyalty.track)) {
+    const accentColor = insightTrackColors.get(data.chartRoyalty.track.Name) ?? "#f5c842";
+    cards.push({
       kind: "chartRoyalty",
-      label: "Chart Royalty", icon: "♛", accentColor: insightTrackColors.get(data.chartRoyalty.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.chartRoyalty.track.Name)!, 0.12),
-      badgeText: "Most #1 Weeks", track: data.chartRoyalty.track,
+      label: "Chart Royalty",
+      icon: "♛",
+      accentColor,
+      glowColor: hexToRgba(accentColor, 0.12),
+      badgeText: "Most #1 Weeks",
+      track: data.chartRoyalty.track,
       statNumber: data.chartRoyalty.weeks,
-      statUnit: `week${data.chartRoyalty.weeks !== 1 ? "s" : ""} at #1`, delay: 0,
-    },
-    {
+      statUnit: `week${data.chartRoyalty.weeks !== 1 ? "s" : ""} at #1`,
+      delay: 0,
+    });
+  }
+
+  if (hasInsightTrack(data.longestStreak.track)) {
+    const accentColor = insightTrackColors.get(data.longestStreak.track.Name) ?? "#6ee7b7";
+    cards.push({
       kind: "longestStreak",
-      label: "Unbreakable", icon: "⬡", accentColor: insightTrackColors.get(data.longestStreak.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.longestStreak.track.Name)!, 0.1),
-      badgeText: "Longest Streak", track: data.longestStreak.track,
+      label: "Unbreakable",
+      icon: "⬡",
+      accentColor,
+      glowColor: hexToRgba(accentColor, 0.1),
+      badgeText: "Longest Streak",
+      track: data.longestStreak.track,
       statNumber: data.longestStreak.weeks,
       statUnit: `consecutive week${data.longestStreak.weeks !== 1 ? "s" : ""}`,
-      weekRange: getWeekRange(data.longestStreak), delay: 80,
-    },
-    {
+      weekRange: getWeekRange(data.longestStreak),
+      delay: 80,
+    });
+  }
+
+  if (hasInsightTrack(data.undisputed.track)) {
+    const accentColor = insightTrackColors.get(data.undisputed.track.Name) ?? "#f87171";
+    cards.push({
       kind: "undisputed",
-      label: "Undisputed", icon: "◈", accentColor: insightTrackColors.get(data.undisputed.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.undisputed.track.Name)!, 0.1),
-      badgeText: "Consecutive #1s", track: data.undisputed.track,
+      label: "Undisputed",
+      icon: "◈",
+      accentColor,
+      glowColor: hexToRgba(accentColor, 0.1),
+      badgeText: "Consecutive #1s",
+      track: data.undisputed.track,
       statNumber: data.undisputed.weeks,
       statUnit: `week${data.undisputed.weeks !== 1 ? "s" : ""} straight at #1`,
-      weekRange: getWeekRange(data.undisputed), delay: 0,
-    },
-    {
+      weekRange: getWeekRange(data.undisputed),
+      delay: 0,
+    });
+  }
+
+  if (hasInsightTrack(data.comebackKid.track)) {
+    const accentColor = insightTrackColors.get(data.comebackKid.track.Name) ?? "#a78bfa";
+    cards.push({
       kind: "comebackKid",
-      label: "Comeback Kid", icon: "↺", accentColor: insightTrackColors.get(data.comebackKid.track.Name)!, glowColor: hexToRgba(insightTrackColors.get(data.comebackKid.track.Name)!, 0.1),
-      badgeText: "Most Re-entries", track: data.comebackKid.track,
+      label: "Comeback Kid",
+      icon: "↺",
+      accentColor,
+      glowColor: hexToRgba(accentColor, 0.1),
+      badgeText: "Most Re-entries",
+      track: data.comebackKid.track,
       statNumber: data.comebackKid.weeks,
       statUnit: `re-entr${data.comebackKid.weeks !== 1 ? "ies" : "y"} into top 10`,
       relevantWeeks: data.comebackKid.relevantWeeks,
       startWeek: data.comebackKid.startWeek,
-      comebackCount: data.comebackKid.relevantWeeks.length || data.comebackKid.weeks, delay: 80,
-    },
-  ];
+      comebackCount: data.comebackKid.relevantWeeks.length || data.comebackKid.weeks,
+      delay: 80,
+    });
+  }
+
+  const totalPages = cards.length;
+
+  useEffect(() => {
+    if (page >= totalPages) {
+      setPage(0);
+    }
+  }, [page, totalPages]);
 
   useEffect(() => {
     const activeCard = cards[page];
+    if (!activeCard) {
+      onActiveInsightChange?.(null);
+      return;
+    }
+
     onActiveInsightChange?.({
-      trackName: activeCard?.track.Name ?? null,
+      trackName: activeCard.track.Name,
       kind: activeCard.kind,
       relevantWeeks: activeCard.relevantWeeks ?? [],
       startWeek: activeCard.startWeek ?? null,
@@ -673,6 +724,10 @@ export default function InsightCards({ data, onActiveInsightChange }: InsightCar
       onActiveInsightChange?.(null);
     };
   }, [cards, onActiveInsightChange, page]);
+
+  if (totalPages === 0) {
+    return null;
+  }
 
   return (
     <>

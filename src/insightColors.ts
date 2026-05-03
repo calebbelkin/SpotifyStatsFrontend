@@ -3,7 +3,7 @@ export interface InsightTrack {
 }
 
 export interface InsightMetric {
-  track: InsightTrack;
+  track?: InsightTrack | null;
 }
 
 export interface InsightData {
@@ -37,11 +37,11 @@ export function hexToRgba(hex: string, alpha: number): string {
 export function getInsightTrackColors(data: InsightData): Map<string, string> {
   const map = new Map<string, string>();
   const insightTracks = [
-    data.chartRoyalty.track.Name,
-    data.longestStreak.track.Name,
-    data.undisputed.track.Name,
-    data.comebackKid.track.Name,
-  ];
+    data.chartRoyalty.track?.Name,
+    data.longestStreak.track?.Name,
+    data.undisputed.track?.Name,
+    data.comebackKid.track?.Name,
+  ].filter((trackName): trackName is string => typeof trackName === "string" && trackName.length > 0);
 
   let colorIndex = 0;
   insightTracks.forEach((trackName) => {
