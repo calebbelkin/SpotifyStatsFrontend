@@ -7,20 +7,81 @@ interface QuizTrack {
   artist: string;
   coverArt: string;
   score: number;
+  rank: number;
 }
 
-const MOCK_TRACKS: QuizTrack[] = [
-  { id: 1, name: "Real Life", artist: "ear", coverArt: "https://i.scdn.co/image/ab67616d0000b273468315210da62a4ffda72430", score: 19.2 },
-  { id: 2, name: "Drown", artist: "Microwave", coverArt: "https://i.scdn.co/image/ab67616d0000b2732a1775af9ce73eae9705dcf4", score: 18.25 },
-  { id: 3, name: "4 Raws", artist: "EsDeeKid", coverArt: "https://i.scdn.co/image/ab67616d0000b273cff4bd68d5d0dd9a0a748045", score: 17.0 },
-  { id: 4, name: "She Worth the Trouble", artist: "J. Valentine", coverArt: "https://i.scdn.co/image/ab67616d0000b2738178bba4610750768349d16d", score: 16.5 },
-  { id: 5, name: "scared", artist: "Fred again..", coverArt: "https://i.scdn.co/image/ab67616d0000b2731d87832deceba9add583fe7f", score: 16.43 },
-  { id: 6, name: "Between The Bars", artist: "Elliott Smith", coverArt: "https://i.scdn.co/image/ab67616d0000b2732f3552dc6f9e4e2748c5b8ba", score: 16.37 },
-  { id: 7, name: "Playin' In Her Hair", artist: "The-Dream", coverArt: "https://i.scdn.co/image/ab67616d0000b273c0272c5b4cba114ea0fb9e5c", score: 16.34 },
-  { id: 8, name: "Raw Blue", artist: "Whirr", coverArt: "https://i.scdn.co/image/ab67616d0000b27319a7a09beb4d66f5b3869537", score: 15.37 },
-  { id: 9, name: "The Most Dear and The Future", artist: "ear", coverArt: "https://i.scdn.co/image/ab67616d0000b273468315210da62a4ffda72430", score: 14.45 },
-  { id: 10, name: "Say Yes", artist: "Elliott Smith", coverArt: "https://i.scdn.co/image/ab67616d0000b2732f3552dc6f9e4e2748c5b8ba", score: 13.78 },
+interface MockTrackRecord {
+  Artist?: string;
+  Score?: string;
+  Rank?: string;
+  CoverArt?: string;
+  Name?: string;
+}
+
+const MOCK_TRACKS: MockTrackRecord[] = [
+  { Artist: "underscores", Score: "1.0", Rank: "1", CoverArt: "https://i.scdn.co/image/ab67616d0000b273cab898cdda3ee7d1e9b25646", Name: "The Peace" },
+  { Artist: "ISOKNOCK", Score: "0.98989898989899", Rank: "2", CoverArt: "https://i.scdn.co/image/ab67616d0000b2732e7065930b54a5ff3a04e08e", Name: "4EVR" },
+  { Artist: "underscores", Score: "0.9797979797979798", Rank: "3", CoverArt: "https://i.scdn.co/image/ab67616d0000b273cab898cdda3ee7d1e9b25646", Name: "Music" },
+  { Artist: "underscores", Score: "0.9696969696969697", Rank: "4", CoverArt: "https://i.scdn.co/image/ab67616d0000b273cab898cdda3ee7d1e9b25646", Name: "Tell Me (U Want It)" },
+  { Artist: "Yeat", Score: "0.9595959595959596", Rank: "5", CoverArt: "https://i.scdn.co/image/ab67616d0000b2737f18c4658caa4a3d47f2d978", Name: "Kant changë" },
+  { Artist: "Justin Bieber", Score: "0.9494949494949495", Rank: "6", CoverArt: "https://i.scdn.co/image/ab67616d0000b273f46b9d202509a8f7384b90de", Name: "No Pressure" },
+  { Artist: "xtcsyyy", Score: "0.9393939393939394", Rank: "7", CoverArt: "https://i.scdn.co/image/ab67616d0000b273abaddbd5dc9e3df0d9546d67", Name: "Watch Dis" },
+  { Artist: "Justin Bieber", Score: "0.9292929292929293", Rank: "8", CoverArt: "https://i.scdn.co/image/ab67616d0000b273f46b9d202509a8f7384b90de", Name: "Mark My Words" },
+  { Artist: "Yeat", Score: "0.9191919191919192", Rank: "9", CoverArt: "https://i.scdn.co/image/ab67616d0000b2738bec48cd14271058a813467d", Name: "Diëd B4" },
+  { Artist: "King Krule", Score: "0.9090909090909091", Rank: "10", CoverArt: "https://i.scdn.co/image/ab67616d0000b2731fd868fb45d4f7715bfb3a7b", Name: "Seagirl" }
 ];
+
+function normalizeMockTracks(records: MockTrackRecord[]): QuizTrack[] {
+  return records
+    .map((track, index) => {
+      const name = track.Name?.trim();
+      const artist = track.Artist?.trim();
+      const coverArt = track.CoverArt?.trim() ?? "";
+      const rank = Number(track.Rank);
+      const score = Number(track.Score);
+
+      if (!name || !artist || !Number.isFinite(rank)) {
+        return null;
+      }
+
+      return {
+        id: rank || index + 1,
+        name,
+        artist,
+        coverArt,
+        score: Number.isFinite(score) ? score : 0,
+        rank,
+      };
+    })
+    .filter((track): track is QuizTrack => track !== null)
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 10);
+}
+
+async function fetchQuizTracks(): Promise<QuizTrack[]> {
+  const searchParams = new URLSearchParams({
+    category: "tracks",
+    timeRange: "short_term",
+    limit: "10",
+  });
+  const response = await fetch(`/me?${searchParams.toString()}`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch quiz tracks: ${response.status}`);
+  }
+
+  const payload = await response.json();
+  if (!Array.isArray(payload)) {
+    throw new Error("Quiz tracks response was not an array");
+  }
+
+  return normalizeMockTracks(payload);
+}
 
 function shuffle(arr: QuizTrack[]): QuizTrack[] {
   return [...arr].sort(() => Math.random() - 0.5);
@@ -163,17 +224,38 @@ function DraggableList({ tracks, onOrderChange }: { tracks: QuizTrack[]; onOrder
 
 export default function SpotifyQuiz() {
   const [phase, setPhase] = useState<"intro" | "quiz" | "results">("intro");
-  const [tracks] = useState(MOCK_TRACKS);
-  const [shuffled] = useState(() => shuffle(MOCK_TRACKS));
-  const [userOrder, setUserOrder] = useState(shuffled);
+  const [tracks, setTracks] = useState<QuizTrack[]>(() => normalizeMockTracks(MOCK_TRACKS));
+  const [userOrder, setUserOrder] = useState<QuizTrack[]>([]);
+  const [usingMockData, setUsingMockData] = useState(true);
 
-  // To use real backend data, replace MOCK_TRACKS with:
-  // const [tracks, setTracks] = useState([]);
-  // useEffect(() => {
-  //   fetch("http://localhost:8080/top-tracks")
-  //     .then(r => r.json())
-  //     .then(data => setTracks(data.slice(0, 10)));
-  // }, []);
+  useEffect(() => {
+    setUserOrder(shuffle(tracks));
+  }, [tracks]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadQuizTracks = async () => {
+      try {
+        const nextTracks = await fetchQuizTracks();
+        if (cancelled || nextTracks.length === 0) return;
+        setTracks(nextTracks);
+        setUsingMockData(false);
+      } catch (error) {
+        console.error("Failed to load quiz tracks from /me", error);
+        if (!cancelled) {
+          setTracks(normalizeMockTracks(MOCK_TRACKS));
+          setUsingMockData(true);
+        }
+      }
+    };
+
+    void loadQuizTracks();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div style={{
@@ -208,18 +290,24 @@ export default function SpotifyQuiz() {
               How well do you<br /><em>know yourself?</em>
             </h1>
             <p style={{ color: "#666", fontSize: 16, lineHeight: 1.7, maxWidth: 420, margin: "0 auto 48px" }}>
-              We pulled your top 10 tracks. Drag them into what you think is the right order — then see how well your memory matches reality.
+              {usingMockData
+                ? "We pulled your top 10 tracks from the mock fallback dataset. Drag them into what you think is the right order, then see how well your memory matches reality."
+                : "We pulled your top 10 tracks from /me using category=tracks, timeRange=short_term, and limit=10. Drag them into what you think is the right order, then see how well your memory matches reality."}
             </p>
             <button
               onClick={() => setPhase("quiz")}
+              disabled={tracks.length === 0}
               style={{
                 background: "#f0c060", color: "#0d0d0d", border: "none",
                 padding: "16px 48px", borderRadius: 100, fontSize: 14,
                 fontWeight: 600, letterSpacing: 2, textTransform: "uppercase",
-                cursor: "pointer", transition: "transform 0.15s ease, box-shadow 0.15s ease",
-                boxShadow: "0 0 40px rgba(240,192,96,0.2)"
+                cursor: tracks.length === 0 ? "not-allowed" : "pointer", transition: "transform 0.15s ease, box-shadow 0.15s ease",
+                boxShadow: "0 0 40px rgba(240,192,96,0.2)",
+                opacity: tracks.length === 0 ? 0.5 : 1,
               }}
-              onMouseEnter={(e: ReactMouseEvent<HTMLButtonElement>) => { e.currentTarget.style.transform = "scale(1.04)"; }}
+              onMouseEnter={(e: ReactMouseEvent<HTMLButtonElement>) => {
+                if (tracks.length > 0) e.currentTarget.style.transform = "scale(1.04)";
+              }}
               onMouseLeave={(e: ReactMouseEvent<HTMLButtonElement>) => { e.currentTarget.style.transform = "scale(1)"; }}
             >
               Start Quiz

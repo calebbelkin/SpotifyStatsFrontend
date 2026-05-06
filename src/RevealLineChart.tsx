@@ -3,62 +3,7 @@ import * as d3 from "d3";
 import SongCard from "./SongCard";
 import InsightCards, { type ActiveInsight } from "./InsightCards";
 import { getInsightTrackColors } from "./insightColors";
-
-interface Track {
-  name: string;
-  artist: string;
-  score: number;
-  coverArt: string;
-  previewUrl: string | null;
-}
-
-interface TrackLike {
-  name?: unknown;
-  Name?: unknown;
-  songName?: unknown;
-  title?: unknown;
-  artist?: unknown;
-  Artist?: unknown;
-  artistName?: unknown;
-  score?: unknown;
-  Score?: unknown;
-  value?: unknown;
-  coverArt?: unknown;
-  CoverArt?: unknown;
-  albumArt?: unknown;
-  image?: unknown;
-  previewUrl?: unknown;
-  preview_url?: unknown;
-  Rank?: unknown;
-}
-
-interface InsightTrack {
-  Name: string;
-  Artist: string;
-  CoverArt: string;
-  previewUrl?: string | null;
-  weeks?: number;
-}
-
-interface InsightMetric {
-  track: InsightTrack;
-  weeks: number;
-  relevantWeeks: number[];
-  startWeek: number | null;
-  endWeek: number | null;
-}
-
-interface InsightData {
-  chartRoyalty: InsightMetric;
-  longestStreak: InsightMetric;
-  undisputed: InsightMetric;
-  comebackKid: InsightMetric;
-}
-
-interface WeeklyPayload {
-  weekData: unknown;
-  insights?: InsightData | null;
-}
+import { normalizeWeeksData, type Track, type WeeklyPayload } from "./chartData";
 
 function getAllTracks(weeks: Track[][]) {
   const map = new Map<string, { artist: string; coverArt: string; previewUrl: string | null }>();
@@ -72,81 +17,6 @@ function rankAt(weeks: Track[][], name: string, wi: number): number | null {
   if (wi < 0 || wi >= weeks.length) return null;
   const idx = weeks[wi].findIndex(t => t.name === name);
   return idx === -1 ? null : idx + 1;
-}
-
-function normalizeTrack(input: unknown): Track | null {
-  if (!input || typeof input !== "object") return null;
-
-  const raw = input as TrackLike;
-  const name = typeof raw.name === "string"
-    ? raw.name
-    : typeof raw.Name === "string"
-      ? raw.Name
-    : typeof raw.songName === "string"
-      ? raw.songName
-      : typeof raw.title === "string"
-        ? raw.title
-        : null;
-
-  if (!name) return null;
-
-  return {
-    name,
-    artist: typeof raw.artist === "string"
-      ? raw.artist
-      : typeof raw.Artist === "string"
-        ? raw.Artist
-      : typeof raw.artistName === "string"
-        ? raw.artistName
-        : "Unknown Artist",
-    score: typeof raw.score === "number"
-      ? raw.score
-      : typeof raw.Score === "number"
-        ? raw.Score
-      : typeof raw.value === "number"
-        ? raw.value
-        : 0,
-    coverArt: typeof raw.coverArt === "string"
-      ? raw.coverArt
-      : typeof raw.CoverArt === "string"
-        ? raw.CoverArt
-      : typeof raw.albumArt === "string"
-        ? raw.albumArt
-        : typeof raw.image === "string"
-          ? raw.image
-          : "",
-    previewUrl: typeof raw.previewUrl === "string"
-      ? raw.previewUrl
-      : typeof raw.preview_url === "string"
-        ? raw.preview_url
-        : null,
-  };
-}
-
-function normalizeWeeksData(data: unknown): Track[][] | null {
-  if (Array.isArray(data)) {
-    if (data.every((week) => Array.isArray(week))) {
-      const weeks = data
-        .map((week) => week.map(normalizeTrack).filter((track): track is Track => track !== null))
-        .filter((week) => week.length > 0);
-      return weeks.length > 0 ? weeks : null;
-    }
-
-    const singleWeek = data.map(normalizeTrack).filter((track): track is Track => track !== null);
-    return singleWeek.length > 0 ? [singleWeek] : null;
-  }
-
-  if (data && typeof data === "object") {
-    const values = Object.values(data);
-    if (values.every((week) => Array.isArray(week))) {
-      const weeks = values
-        .map((week) => week.map(normalizeTrack).filter((track): track is Track => track !== null))
-        .filter((week) => week.length > 0);
-      return weeks.length > 0 ? weeks : null;
-    }
-  }
-
-  return null;
 }
 
 const PALETTE = [
@@ -278,11 +148,16 @@ const MARGIN = { top: 24, right: 80, bottom: 44, left: 48 };
 const ART = 26;
 const ANIM_MS = 1500;
 
-export default function RevealLineChart() {
+interface RevealLineChartProps {
+  payload: WeeklyPayload;
+}
+
+export default function RevealLineChart({ payload }: RevealLineChartProps) {
   const svgRef       = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [weeks, setWeeks] = useState<Track[][]>([]);
-  const [insights, setInsights] = useState<InsightData | null>(null);
+  const normalizedWeeks = useMemo(() => normalizeWeeksData(payload.weekData) ?? [], [payload]);
+  const insights = payload.insights ?? null;
+  const weeks = normalizedWeeks;
   const allTracks = useMemo(() => getAllTracks(weeks), [weeks]);
   const insightTrackColors = useMemo(
     () => (insights ? getInsightTrackColors(insights) : new Map<string, string>()),
@@ -328,51 +203,6 @@ export default function RevealLineChart() {
   // ── Build scales (memoised in ref) ──────────────────────────────────────
   const scales = useRef({ x: d3.scaleLinear(), y: d3.scaleLinear() });
   const drawRef = useRef<(progress: number) => void>(() => {});
-
-  useEffect(() => {
-    const loadWeeks = async () => {
-      try {
-        const response = await fetch("/insights", {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error(`Request failed with status ${response.status}`);
-        }
-
-        const contentType = response.headers.get("content-type") ?? "";
-        if (!contentType.includes("application/json")) {
-          const bodyPreview = (await response.text()).slice(0, 120);
-          throw new Error(`Expected JSON from /api/insights but received ${contentType || "unknown content type"}: ${bodyPreview}`);
-        }
-
-        const payload = await response.json() as WeeklyPayload;
-        if (!payload || typeof payload !== "object" || !("weekData" in payload)) {
-          console.error("Missing weekData in payload", payload);
-          return;
-        }
-
-        const normalizedWeeks = normalizeWeeksData(payload.weekData);
-
-        if (normalizedWeeks) {
-          setWeeks(normalizedWeeks);
-        } else {
-          console.error("Weekly chart data had an unexpected shape", payload.weekData);
-        }
-
-        setInsights(payload.insights ?? null);
-      } catch (error) {
-        console.error("Failed to load weekly chart data", error);
-      }
-
-      
-    };
-
-    void loadWeeks();
-  }, []);
 
   useEffect(() => {
     if (weekCount === 0) {
@@ -1019,9 +849,9 @@ export default function RevealLineChart() {
       `}</style>
 
       <div className="rlc-heading" style={{ textAlign: "center", marginBottom: 40 }}>
-        <div style={{ fontSize: 10, letterSpacing: 6, textTransform: "uppercase", color: "#e8a87c", marginBottom: 12 }}>Caleb's Listening History</div>
+        <div style={{ fontSize: 10, letterSpacing: 6, textTransform: "uppercase", color: "#e8a87c", marginBottom: 12 }}>Your Listening History</div>
         <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: "clamp(26px,5vw,46px)", fontWeight: 700, color: "#f0ede8", margin: "0 0 10px", lineHeight: 1.1 }}>
-          Caleb's Listening History
+          Your Listening History
         </h1>
         <p style={{ color: "#3a3a3a", fontSize: 12, letterSpacing: 3, margin: 0 }}>
           {weekCount > 0 ? `TOP 10 · RANK OVER TIME · WEEK ${displayWeek + 1} OF ${weekCount}` : "Loading listening history..."}

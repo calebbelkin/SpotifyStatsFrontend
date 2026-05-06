@@ -1,5 +1,8 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
 import RevealLineChart from "./RevealLineChart";
+import SpotifyQuiz from "./SpotifyQuiz";
+import { hasUsableChartData, type WeeklyPayload } from "./chartData";
 
 function LandingPage() {
   const handleLoginClick = () => {
@@ -228,12 +231,132 @@ function LandingPage() {
   );
 }
 
+function ChartOrQuizPage() {
+  const [searchParams] = useSearchParams();
+  const userId = searchParams.get("userId");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [payload, setPayload] = useState<WeeklyPayload | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadUserChartData = async () => {
+      setStatus("loading");
+      setErrorMessage(null);
+
+      try {
+        const endpoint = userId
+          ? `/api/insights?userId=${encodeURIComponent(userId)}`
+          : "/api/insights";
+        const response = await fetch(endpoint, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`);
+        }
+
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!contentType.includes("application/json")) {
+          const bodyPreview = (await response.text()).slice(0, 120);
+          throw new Error(`Expected JSON from /api/insights but received ${contentType || "unknown content type"}: ${bodyPreview}`);
+        }
+
+        const nextPayload = await response.json() as WeeklyPayload;
+        if (!nextPayload || typeof nextPayload !== "object" || !("weekData" in nextPayload)) {
+          throw new Error("Missing weekData in insights payload");
+        }
+
+        setPayload(nextPayload);
+        setStatus("ready");
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setStatus("error");
+        setErrorMessage(error instanceof Error ? error.message : "Failed to load chart data");
+      }
+    };
+
+    void loadUserChartData();
+
+    return () => {
+      controller.abort();
+    };
+  }, [userId]);
+
+  if (status === "loading") {
+    return (
+      <div style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "#0f0f11",
+        color: "rgba(240,237,232,0.78)",
+        fontFamily: "'DM Sans', sans-serif",
+        letterSpacing: 1.2,
+        textTransform: "uppercase",
+        fontSize: 12,
+      }}>
+        Loading your listening history...
+      </div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <div style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "32px 20px",
+        boxSizing: "border-box",
+        background: "#0f0f11",
+        color: "#f4f1e8",
+        fontFamily: "'DM Sans', sans-serif",
+      }}>
+        <div style={{
+          width: "100%",
+          maxWidth: 520,
+          borderRadius: 24,
+          padding: "28px 24px",
+          background: "rgba(255,255,255,0.03)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          textAlign: "center",
+        }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: "rgba(240,192,96,0.8)", marginBottom: 12 }}>
+            Unable To Load
+          </div>
+          <div style={{ fontSize: 18, lineHeight: 1.6, color: "rgba(244,241,232,0.82)" }}>
+            {errorMessage ?? "We couldn't load your chart data right now."}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasUsableChartData(payload)) {
+    return <SpotifyQuiz />;
+  }
+
+  return <RevealLineChart payload={payload!} />;
+}
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/chart" element={<RevealLineChart />} />
+        <Route path="/chart" element={<ChartOrQuizPage />} />
+        <Route path="/quiz" element={<SpotifyQuiz />}/>
       </Routes>
     </BrowserRouter>
   );
