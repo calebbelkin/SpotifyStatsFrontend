@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import SongCard from "./SongCard";
 import InsightCards, { type ActiveInsight } from "./InsightCards";
@@ -58,55 +59,6 @@ function buildSegmentPath(
   return paths.length > 0 ? paths.join(" ") : null;
 }
 
-function getComebackBridgePath({
-  lineGen,
-  weeks,
-  trackName,
-  startWeek,
-  relevantWeeks,
-  xs,
-  ys,
-  chartHeight,
-}: {
-  lineGen: (points: [number, number][]) => string | null;
-  weeks: Track[][];
-  trackName: string;
-  startWeek: number | null;
-  relevantWeeks: number[];
-  xs: (value: number) => number;
-  ys: (value: number) => number;
-  chartHeight: number;
-}): string | null {
-  if (typeof startWeek !== "number" || relevantWeeks.length === 0) return null;
-
-  const startIndex = startWeek - 1;
-  const comebackIndex = [...relevantWeeks]
-    .sort((a, b) => a - b)
-    .map((week) => week - 1)
-    .find((weekIndex) => weekIndex > startIndex);
-
-  if (comebackIndex === undefined) return null;
-
-  const startRank = rankAt(weeks, trackName, startIndex);
-  const comebackRank = rankAt(weeks, trackName, comebackIndex);
-  if (startRank === null || comebackRank === null) return null;
-
-  const startPoint: [number, number] = [xs(startIndex), ys(startRank)];
-  const comebackPoint: [number, number] = [xs(comebackIndex), ys(comebackRank)];
-  const span = comebackPoint[0] - startPoint[0];
-  const hiddenDepth = chartHeight + 88;
-  const leftDropPoint: [number, number] = [
-    startPoint[0] + span * 0.18,
-    hiddenDepth,
-  ];
-  const rightRisePoint: [number, number] = [
-    comebackPoint[0] - span * 0.18,
-    hiddenDepth,
-  ];
-
-  return lineGen([startPoint, leftDropPoint, rightRisePoint, comebackPoint]);
-}
-
 function getInsightAnchorPoint({
   weeks,
   trackName,
@@ -118,7 +70,8 @@ function getInsightAnchorPoint({
   activeInsight: ActiveInsight | null;
   maxWeekIndex: number;
 }): { weekIndex: number; rank: number } | null {
-  if (!activeInsight || activeInsight.trackName !== trackName || maxWeekIndex < 0) return null;
+  const activeTrackNames = activeInsight?.trackNames ?? (activeInsight?.trackName ? [activeInsight.trackName] : []);
+  if (!activeInsight || !activeTrackNames.includes(trackName) || maxWeekIndex < 0) return null;
 
   const preferredWeekIndexes = [
     ...activeInsight.relevantWeeks.map((week) => week - 1),
@@ -153,6 +106,7 @@ interface RevealLineChartProps {
 }
 
 export default function RevealLineChart({ payload }: RevealLineChartProps) {
+  const navigate = useNavigate();
   const svgRef       = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const normalizedWeeks = useMemo(() => normalizeWeeksData(payload.weekData) ?? [], [payload]);
@@ -188,6 +142,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
   const [insightsPromptVisible, setInsightsPromptVisible] = useState(false);
   const [showInsights, setShowInsights] = useState(false);
   const [activeInsight, setActiveInsight] = useState<ActiveInsight | null>(null);
+  const [hasReachedLastInsightCard, setHasReachedLastInsightCard] = useState(false);
   const [selectedSong, setSelectedSong] = useState<{
     name: string;
     artist: string;
@@ -222,6 +177,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
     setInsightsPromptVisible(false);
     setShowInsights(false);
     setActiveInsight(null);
+    setHasReachedLastInsightCard(false);
     setSelectedSong(null);
     hoveredRef.current = null;
 
@@ -292,8 +248,10 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
         .attr("transform", `translate(${MARGIN.left},${MARGIN.top})`);
 
       root.append("g").attr("class", "grid");
+      root.append("g").attr("class", "week-hit-zones");
       root.append("g").attr("class", "lines-group").attr("clip-path", "url(#chart-clip)");
       root.append("g").attr("class", "dots-group");
+      root.append("g").attr("class", "insight-markers");
       root.append("g").attr("class", "x-axis").attr("transform", `translate(0,${iH})`);
       root.append("g").attr("class", "y-axis");
       root.append("line").attr("class", "now-line")
@@ -308,13 +266,28 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
         .attr("y1", (d: number) => ys(d)).attr("y2", (d: number) => ys(d))
         .attr("stroke", "rgba(255,255,255,0.04)").attr("stroke-dasharray", "3,6");
 
+      root.select("g.week-hit-zones")
+        .selectAll("rect")
+        .data(d3.range(weekCount))
+        .join("rect")
+        .attr("x", (d: number) => xs(d) - (weekCount > 1 ? iW / (weekCount - 1) : iW) / 2)
+        .attr("y", 0)
+        .attr("width", weekCount > 1 ? iW / (weekCount - 1) : iW)
+        .attr("height", iH + MARGIN.bottom)
+        .attr("fill", "transparent")
+        .style("cursor", "pointer")
+        .on("click", (_event: MouseEvent, d: number) => goTo(d));
+
       root.select("g.x-axis")
         .call(d3.axisBottom(xs).ticks(weekCount).tickFormat((d: number) => `Wk ${+d + 1}`))
         .call((g: any) => {
           g.select(".domain").attr("stroke", "rgba(255,255,255,0.08)");
           g.selectAll(".tick line").attr("stroke", "rgba(255,255,255,0.08)");
           g.selectAll(".tick text").attr("fill", "#444")
-            .style("font-family", "'DM Mono', monospace").style("font-size", "11px");
+            .style("font-family", "'DM Mono', monospace")
+            .style("font-size", "11px")
+            .style("cursor", "pointer")
+            .on("click", (_event: MouseEvent, d: number) => goTo(clamp(Math.round(Number(d)), 0, weekCount - 1)));
         });
 
       root.select("g.y-axis")
@@ -412,6 +385,11 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
 
     const svg  = d3.select(svgRef.current);
     const root = svg.select("g.root");
+    const activeInsightTrackNames = activeInsight?.trackNames ?? (activeInsight?.trackName ? [activeInsight.trackName] : []);
+    const highlightedTrackNames = hoveredRef.current ? [hoveredRef.current] : activeInsightTrackNames;
+    const highlightedTrackSet = new Set(highlightedTrackNames);
+    const hasHighlightedTracks = highlightedTrackSet.size > 0;
+    const isFreshStartSnapshot = activeInsight?.kind === "freshStart" && !hoveredRef.current;
 
     // "Now" vertical line
     root.select("line.now-line").attr("x1", xs(cappedProgress)).attr("x2", xs(cappedProgress));
@@ -445,8 +423,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
       .curve(d3.curveCatmullRom.alpha(0.5));
 
     allTracks.forEach((_, name) => {
-      const highlightedTrack = hoveredRef.current ?? activeInsight?.trackName ?? null;
-      const isHov    = highlightedTrack === name;
+      const isHov    = highlightedTrackSet.has(name);
       const isActive = activeNow.some(a => a.name === name);
       const path     = root.select(`g.lines-group path[data-track="${CSS.escape(name)}"]`);
 
@@ -490,26 +467,12 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
       const pathData = buildSegmentPath(lineGen, segments);
       if (!pathData) { path.attr("opacity", 0); return; }
 
-      const comebackBridgePath =
-        activeInsight?.kind === "comebackKid" && activeInsight.trackName === name
-          ? getComebackBridgePath({
-              lineGen,
-              weeks,
-              trackName: name,
-              startWeek: activeInsight.startWeek,
-              relevantWeeks: activeInsight.relevantWeeks,
-              xs,
-              ys,
-              chartHeight: dimsRef.current.iH,
-            })
-          : null;
-
-      const baseOpacity = highlightedTrack
-        ? (isHov ? 1 : 0.05)
+      const baseOpacity = hasHighlightedTracks
+        ? (isHov ? (isFreshStartSnapshot ? 0.2 : 1) : 0.05)
         : (isActive ? 0.82 : 0.15);
 
       path
-        .attr("d", comebackBridgePath ? `${pathData} ${comebackBridgePath}` : pathData)
+        .attr("d", pathData)
         .attr("stroke-width", isHov ? 3.5 : 2)
         .attr("opacity", baseOpacity);
     });
@@ -524,14 +487,17 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
       const g      = root.select(`g.dots-group g[data-track="${CSS.escape(d.name)}"]`);
       if (g.empty()) return;
 
-      const highlightedTrack = hoveredRef.current ?? activeInsight?.trackName ?? null;
-      const isHov   = highlightedTrack === d.name;
+      const isHov   = highlightedTrackSet.has(d.name);
       const dotX    = xs(cappedProgress);
       const dotY    = ys(d.rank);
       const labelY  = resolvedY[i];
       const labelX  = dotX + OFFSET_X;
       const hasGap  = Math.abs(dotY - (labelY + ART / 2)) > 8;
-      const alpha   = highlightedTrack ? (isHov ? 1 : 0.06) : d.alpha;
+      const alpha   = isFreshStartSnapshot && isHov
+        ? 0
+        : hasHighlightedTracks
+          ? (isHov ? 1 : 0.06)
+          : d.alpha;
       const label   = d.name;
 
       g.style("opacity", alpha);
@@ -558,13 +524,11 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
         .attr("y", labelY + ART + 11);
     });
 
-    const highlightedTrack = hoveredRef.current ?? activeInsight?.trackName ?? null;
-    const inactiveHighlightedTrack =
-      highlightedTrack && !activeNow.some((track) => track.name === highlightedTrack)
-        ? highlightedTrack
-        : null;
+    const inactiveHighlightedTracks = highlightedTrackNames.filter(
+      (trackName) => !activeNow.some((track) => track.name === trackName)
+    );
 
-    if (inactiveHighlightedTrack) {
+    inactiveHighlightedTracks.forEach((inactiveHighlightedTrack) => {
       const anchor = getInsightAnchorPoint({
         weeks,
         trackName: inactiveHighlightedTrack,
@@ -613,18 +577,148 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
             .attr("opacity", 1);
         }
       }
+    });
+
+    const freshStartWeek = activeInsight?.kind === "freshStart" ? activeInsight.relevantWeeks[0] : null;
+    if (typeof freshStartWeek === "number" && freshStartWeek - 1 <= Math.min(floorW, weekCount - 1)) {
+      const weekIndex = freshStartWeek - 1;
+      activeInsightTrackNames.forEach((trackName) => {
+        const rank = rankAt(weeks, trackName, weekIndex);
+        if (rank === null) return;
+
+        const safeId = trackName.replace(/[^a-zA-Z0-9]/g, "_");
+        const g = root.select(`g.dots-group g[data-track="${CSS.escape(trackName)}"]`);
+        if (g.empty()) return;
+
+        const dotX = xs(weekIndex);
+        const dotY = ys(rank);
+        const labelX = dotX + OFFSET_X;
+        const labelY = clamp(dotY - ART / 2, 0, dimsRef.current.iH - ART);
+        const hasGap = Math.abs(dotY - (labelY + ART / 2)) > 8;
+
+        g.style("opacity", 1);
+        g.style("pointer-events", "auto");
+
+        g.select("circle.dot")
+          .attr("cx", dotX)
+          .attr("cy", dotY)
+          .attr("r", 7);
+
+        g.select("line.leader")
+          .attr("x1", dotX + 6)
+          .attr("y1", dotY)
+          .attr("x2", labelX)
+          .attr("y2", labelY + ART / 2)
+          .attr("opacity", hasGap ? 0.35 : 0);
+
+        svg.select(`#clip-${safeId} rect`).attr("x", labelX).attr("y", labelY);
+
+        g.select("image.art").attr("x", labelX).attr("y", labelY);
+        g.select("rect.art-border")
+          .attr("x", labelX)
+          .attr("y", labelY)
+          .attr("opacity", 1);
+
+        g.select("text.label-name")
+          .text(trackName)
+          .attr("x", labelX + ART / 2)
+          .attr("y", labelY + ART + 11)
+          .attr("opacity", 1);
+      });
     }
+
+    const comebackStartMarker =
+      activeInsight?.kind === "comebackKid" &&
+      activeInsight.trackName &&
+      typeof activeInsight.startWeek === "number"
+        ? {
+            trackName: activeInsight.trackName,
+            weekIndex: activeInsight.startWeek - 1,
+            rank: rankAt(weeks, activeInsight.trackName, activeInsight.startWeek - 1),
+          }
+        : null;
+
+    const comebackStartMarkerData =
+      comebackStartMarker &&
+      comebackStartMarker.weekIndex >= 0 &&
+      comebackStartMarker.weekIndex <= Math.min(floorW, weekCount - 1) &&
+      comebackStartMarker.rank !== null
+        ? [{
+            trackName: comebackStartMarker.trackName,
+            x: xs(comebackStartMarker.weekIndex),
+            y: ys(comebackStartMarker.rank),
+          }]
+        : [];
+
+    root.select("g.insight-markers")
+      .selectAll("circle.comeback-start")
+      .data(comebackStartMarkerData, (d: { trackName: string; x: number; y: number }) => d.trackName)
+      .join(
+        (enter: any) => enter
+          .append("circle")
+          .attr("class", "comeback-start")
+          .attr("r", 0)
+          .attr("fill", (d: { trackName: string; x: number; y: number }) => getTrackColor(d.trackName))
+          .attr("stroke", "#0f0f11")
+          .attr("stroke-width", 2),
+        (update: any) => update,
+        (exit: any) => exit.remove()
+      )
+      .attr("cx", (d: { trackName: string; x: number; y: number }) => d.x)
+      .attr("cy", (d: { trackName: string; x: number; y: number }) => d.y)
+      .attr("r", 7)
+      .attr("opacity", 1);
+
+    const weekInsightMarkerWeek = activeInsight?.relevantWeeks[0];
+    const weekInsightMarkerData =
+      activeInsight &&
+      activeInsight.kind === "rocketship" &&
+      typeof weekInsightMarkerWeek === "number" &&
+      weekInsightMarkerWeek - 1 <= Math.min(floorW, weekCount - 1)
+        ? activeInsightTrackNames
+            .map((trackName) => {
+              const weekIndex = weekInsightMarkerWeek - 1;
+              const rank = rankAt(weeks, trackName, weekIndex);
+              return rank === null
+                ? null
+                : {
+                    trackName,
+                    x: xs(weekIndex),
+                    y: ys(rank),
+                  };
+            })
+            .filter((marker): marker is { trackName: string; x: number; y: number } => marker !== null)
+        : [];
+
+    root.select("g.insight-markers")
+      .selectAll("circle.week-insight")
+      .data(weekInsightMarkerData, (d: { trackName: string; x: number; y: number }) => d.trackName)
+      .join(
+        (enter: any) => enter
+          .append("circle")
+          .attr("class", "week-insight")
+          .attr("r", 0)
+          .attr("fill", (d: { trackName: string; x: number; y: number }) => getTrackColor(d.trackName))
+          .attr("stroke", "#0f0f11")
+          .attr("stroke-width", 2),
+        (update: any) => update,
+        (exit: any) => exit.remove()
+      )
+      .attr("cx", (d: { trackName: string; x: number; y: number }) => d.x)
+      .attr("cy", (d: { trackName: string; x: number; y: number }) => d.y)
+      .attr("r", 7)
+      .attr("opacity", 1);
 
     // Hide inactive tracks
     allTracks.forEach((_, name) => {
       if (!activeNow.some(a => a.name === name)) {
-        if (name === inactiveHighlightedTrack) return;
+        if (inactiveHighlightedTracks.includes(name)) return;
         root.select(`g.dots-group g[data-track="${CSS.escape(name)}"]`)
           .style("opacity", 0)
           .style("pointer-events", "none");
       }
     });
-  }, [activeInsight, allTracks, weekCount, weeks]);
+  }, [activeInsight, allTracks, getTrackColor, weekCount, weeks]);
 
   useEffect(() => {
     drawRef.current = draw;
@@ -902,7 +996,43 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
       )}
 
       {showInsights && insights && (
-      <InsightCards data={insights} onActiveInsightChange={setActiveInsight} />
+      <>
+        <InsightCards
+          data={insights}
+          onActiveInsightChange={setActiveInsight}
+          onPageStateChange={({ isLastPage }) => setHasReachedLastInsightCard(isLastPage)}
+        />
+          <button
+            onClick={() => navigate("/quiz")}
+            style={{
+              width: "100%",
+              marginTop: 18,
+              border: "1px solid rgba(232,168,124,0.24)",
+              borderRadius: 999,
+              background: "rgba(232,168,124,0.12)",
+              color: "#f0ede8",
+              padding: "14px 20px",
+              fontSize: 12,
+              fontWeight: 700,
+              letterSpacing: 2,
+              textTransform: "uppercase",
+              cursor: "pointer",
+              transition: "transform 0.2s ease, background 0.2s ease, border-color 0.2s ease",
+            }}
+            onMouseEnter={(event) => {
+              event.currentTarget.style.transform = "translateY(-1px)";
+              event.currentTarget.style.background = "rgba(232,168,124,0.18)";
+              event.currentTarget.style.borderColor = "rgba(232,168,124,0.4)";
+            }}
+            onMouseLeave={(event) => {
+              event.currentTarget.style.transform = "translateY(0)";
+              event.currentTarget.style.background = "rgba(232,168,124,0.12)";
+              event.currentTarget.style.borderColor = "rgba(232,168,124,0.24)";
+            }}
+          >
+            {hasReachedLastInsightCard ? "Take Your Top 10 Tracks Quiz" : "Skip To Top 10 Tracks Quiz"}
+          </button>
+      </>
       )}
           </div>
         </div>

@@ -9,10 +9,18 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      '/insights': {
+        target: railwayBaseUrl,
+        changeOrigin: true,
+      },
       '/api/insights': {
         target: railwayBaseUrl,
         changeOrigin: true,
         rewrite: () => '/insights',
+      },
+      '/me': {
+        target: railwayBaseUrl,
+        changeOrigin: true,
       },
       '/login': {
         target: railwayBaseUrl,

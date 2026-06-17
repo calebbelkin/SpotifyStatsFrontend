@@ -11,10 +11,12 @@ interface InsightTrack {
 
 interface InsightMetric {
   track?: InsightTrack | null;
+  tracks?: InsightTrack[];
   weeks: number;
   relevantWeeks: number[];
   startWeek: number | null;
   endWeek: number | null;
+  count?: number;
 }
 
 interface InsightData extends SharedInsightData {
@@ -22,11 +24,14 @@ interface InsightData extends SharedInsightData {
   longestStreak: InsightMetric;
   undisputed: InsightMetric;
   comebackKid: InsightMetric;
+  freshStart?: InsightMetric | null;
+  rocketship?: InsightMetric | null;
 }
 
 export interface ActiveInsight {
   trackName: string | null;
-  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid";
+  trackNames?: string[];
+  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid" | "freshStart" | "rocketship";
   relevantWeeks: number[];
   startWeek: number | null;
 }
@@ -34,6 +39,7 @@ export interface ActiveInsight {
 interface InsightCardsProps {
   data: InsightData;
   onActiveInsightChange?: (insight: ActiveInsight | null) => void;
+  onPageStateChange?: (state: { isLastPage: boolean }) => void;
 }
 
 const STYLES = `
@@ -355,7 +361,7 @@ const STYLES = `
 `;
 
 interface CardConfig {
-  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid";
+  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid" | "freshStart" | "rocketship";
   label: string;
   icon: string;
   accentColor: string;
@@ -368,6 +374,7 @@ interface CardConfig {
   relevantWeeks?: number[];
   startWeek?: number | null;
   comebackCount?: number;
+  highlightTrackNames?: string[];
   delay: number;
 }
 
@@ -578,7 +585,16 @@ function InsightCard({
           <span className="ic-stat-number" style={{ fontSize: typeof config.statNumber === "number" && config.statNumber >= 10 ? "28px" : "36px", color: config.accentColor }}>
             {config.statNumber}
           </span>
-          <span className="ic-stat-unit">{config.statUnit}</span>
+          <span className="ic-stat-unit" style={config.statNumber === "" ? {
+            fontFamily: "'Instrument Serif', serif",
+            fontStyle: "italic",
+            fontSize: "24px",
+            fontWeight: 400,
+            color: config.accentColor,
+            letterSpacing: "0em",
+            textTransform: "none",
+            lineHeight: 1.3,
+          } : undefined}>{config.statUnit}</span>
         </div>
 
         {config.weekRange && (
@@ -617,7 +633,7 @@ function InsightCard({
   );
 }
 
-export default function InsightCards({ data, onActiveInsightChange }: InsightCardsProps) {
+export default function InsightCards({ data, onActiveInsightChange, onPageStateChange }: InsightCardsProps) {
   const [page, setPage] = useState(0);
   const [resetSignal, setResetSignal] = useState(0);
   const insightTrackColors = getInsightTrackColors(data);
@@ -698,6 +714,52 @@ export default function InsightCards({ data, onActiveInsightChange }: InsightCar
     });
   }
 
+  if (data.freshStart) {
+    const freshTracks = data.freshStart.tracks?.filter(hasInsightTrack) ?? [];
+    const primaryTrack = freshTracks[0] ?? data.freshStart.track;
+    if (hasInsightTrack(primaryTrack)) {
+      const accentColor = "#38bdf8";
+      const freshWeek = data.freshStart.relevantWeeks[0] ?? data.freshStart.startWeek;
+      cards.push({
+        kind: "freshStart",
+        label: "Fresh Start",
+        icon: "+",
+        accentColor,
+        glowColor: hexToRgba(accentColor, 0.1),
+        badgeText: "Most New Tracks",
+        track: {
+          ...primaryTrack,
+          Name: typeof freshWeek === "number" ? `Week ${freshWeek}` : "Fresh Start",
+          Artist: `${data.freshStart.count ?? freshTracks.length} track${(data.freshStart.count ?? freshTracks.length) !== 1 ? "s" : ""} joined this week`,
+        },
+        statNumber: data.freshStart.count ?? freshTracks.length,
+        statUnit: `new track${(data.freshStart.count ?? freshTracks.length) !== 1 ? "s" : ""} introduced`,
+        relevantWeeks: data.freshStart.relevantWeeks,
+        highlightTrackNames: freshTracks.map((track) => track.Name),
+        delay: 0,
+      });
+    }
+  }
+
+  if (data.rocketship && hasInsightTrack(data.rocketship.track)) {
+    const accentColor = "#fb7185";
+    cards.push({
+      kind: "rocketship",
+      label: "Rocketship",
+      icon: "↑",
+      accentColor,
+      glowColor: hexToRgba(accentColor, 0.1),
+      badgeText: "Shot To #1",
+      track: data.rocketship.track,
+      statNumber: "",
+      statUnit: "You played this straight to #1",
+      relevantWeeks: data.rocketship.relevantWeeks,
+      startWeek: data.rocketship.startWeek,
+      highlightTrackNames: [data.rocketship.track.Name],
+      delay: 80,
+    });
+  }
+
   const totalPages = cards.length;
 
   useEffect(() => {
@@ -705,6 +767,10 @@ export default function InsightCards({ data, onActiveInsightChange }: InsightCar
       setPage(0);
     }
   }, [page, totalPages]);
+
+  useEffect(() => {
+    onPageStateChange?.({ isLastPage: totalPages > 0 && page === totalPages - 1 });
+  }, [onPageStateChange, page, totalPages]);
 
   useEffect(() => {
     const activeCard = cards[page];
@@ -715,6 +781,7 @@ export default function InsightCards({ data, onActiveInsightChange }: InsightCar
 
     onActiveInsightChange?.({
       trackName: activeCard.track.Name,
+      trackNames: activeCard.highlightTrackNames ?? [activeCard.track.Name],
       kind: activeCard.kind,
       relevantWeeks: activeCard.relevantWeeks ?? [],
       startWeek: activeCard.startWeek ?? null,

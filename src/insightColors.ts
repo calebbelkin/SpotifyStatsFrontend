@@ -4,6 +4,7 @@ export interface InsightTrack {
 
 export interface InsightMetric {
   track?: InsightTrack | null;
+  tracks?: InsightTrack[];
 }
 
 export interface InsightData {
@@ -11,6 +12,8 @@ export interface InsightData {
   longestStreak: InsightMetric;
   undisputed: InsightMetric;
   comebackKid: InsightMetric;
+  freshStart?: InsightMetric | null;
+  rocketship?: InsightMetric | null;
 }
 
 const INSIGHT_COLORS = [
@@ -18,6 +21,8 @@ const INSIGHT_COLORS = [
   "#6ee7b7",
   "#f87171",
   "#a78bfa",
+  "#38bdf8",
+  "#fb7185",
 ] as const;
 
 export function hexToRgba(hex: string, alpha: number): string {
@@ -41,6 +46,9 @@ export function getInsightTrackColors(data: InsightData): Map<string, string> {
     data.longestStreak.track?.Name,
     data.undisputed.track?.Name,
     data.comebackKid.track?.Name,
+    data.freshStart?.track?.Name,
+    ...(data.freshStart?.tracks?.map((track) => track.Name) ?? []),
+    data.rocketship?.track?.Name,
   ].filter((trackName): trackName is string => typeof trackName === "string" && trackName.length > 0);
 
   let colorIndex = 0;

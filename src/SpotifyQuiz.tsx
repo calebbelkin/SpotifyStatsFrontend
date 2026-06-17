@@ -222,11 +222,16 @@ function DraggableList({ tracks, onOrderChange }: { tracks: QuizTrack[]; onOrder
   );
 }
 
-export default function SpotifyQuiz() {
+interface SpotifyQuizProps {
+  variant?: "default" | "firstTime";
+}
+
+export default function SpotifyQuiz({ variant = "default" }: SpotifyQuizProps) {
   const [phase, setPhase] = useState<"intro" | "quiz" | "results">("intro");
   const [tracks, setTracks] = useState<QuizTrack[]>(() => normalizeMockTracks(MOCK_TRACKS));
   const [userOrder, setUserOrder] = useState<QuizTrack[]>([]);
   const [usingMockData, setUsingMockData] = useState(true);
+  const isFirstTimeVariant = variant === "firstTime";
 
   useEffect(() => {
     setUserOrder(shuffle(tracks));
@@ -285,14 +290,29 @@ export default function SpotifyQuiz() {
         {phase === "intro" && (
           <div style={{ textAlign: "center", animation: "fadeUp 0.6s ease both" }}>
             <style>{`@keyframes fadeUp { from { opacity:0; transform:translateY(24px) } to { opacity:1; transform:translateY(0) } }`}</style>
-            <div style={{ fontSize: 11, letterSpacing: 6, textTransform: "uppercase", color: "#f0c060", marginBottom: 24 }}>Your Listening History</div>
+            <div style={{ fontSize: 11, letterSpacing: 6, textTransform: "uppercase", color: "#f0c060", marginBottom: 24 }}>
+              {isFirstTimeVariant ? "Welcome To Spotify Insights" : "Your Listening History"}
+            </div>
             <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: "clamp(40px, 8vw, 72px)", fontWeight: 400, lineHeight: 1.1, margin: "0 0 20px", color: "#fff" }}>
-              How well do you<br /><em>know yourself?</em>
+              {isFirstTimeVariant ? (
+                <>
+                  Thanks for signing up.
+                  <br />
+                </>
+              ) : (
+                <>
+                  How well do you
+                  <br />
+                  <em>know yourself?</em>
+                </>
+              )}
             </h1>
             <p style={{ color: "#666", fontSize: 16, lineHeight: 1.7, maxWidth: 420, margin: "0 auto 48px" }}>
-              {usingMockData
-                ? "We pulled your top 10 tracks from the mock fallback dataset. Drag them into what you think is the right order, then see how well your memory matches reality."
-                : "We pulled your top 10 tracks from /me using category=tracks, timeRange=short_term, and limit=10. Drag them into what you think is the right order, then see how well your memory matches reality."}
+              {isFirstTimeVariant
+                ? "Check back in a week to see your data. In the meantime, take your top tracks quiz and see how well you know your listening history."
+                : usingMockData
+                  ? "We pulled your top 10 tracks from the mock fallback dataset. Drag them into what you think is the right order, then see how well your memory matches reality."
+                  : "We pulled your top 10 tracks from Spotify this month. Drag them into what you think is the right order, then see how well your memory matches reality."}
             </p>
             <button
               onClick={() => setPhase("quiz")}
@@ -310,7 +330,7 @@ export default function SpotifyQuiz() {
               }}
               onMouseLeave={(e: ReactMouseEvent<HTMLButtonElement>) => { e.currentTarget.style.transform = "scale(1)"; }}
             >
-              Start Quiz
+              {isFirstTimeVariant ? "Take The Quiz" : "Start Quiz"}
             </button>
           </div>
         )}

@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import RevealLineChart from "./RevealLineChart";
 import SpotifyQuiz from "./SpotifyQuiz";
 import { hasUsableChartData, type WeeklyPayload } from "./chartData";
+import { mockWeeklyPayload } from "./mockInsights";
 
 function LandingPage() {
   const handleLoginClick = () => {
-    window.location.assign("/login");
+    window.location.assign(import.meta.env.DEV ? "/chart?mock=true" : "/login");
   };
 
   return (
@@ -231,24 +232,176 @@ function LandingPage() {
   );
 }
 
+function DeveloperAccessErrorPage() {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "32px 20px",
+        boxSizing: "border-box",
+        background:
+          "radial-gradient(circle at top, rgba(30, 215, 96, 0.12), transparent 36%), linear-gradient(160deg, #07110b 0%, #0f0f11 58%, #111111 100%)",
+        color: "#f4f1e8",
+        fontFamily: "'DM Sans', sans-serif",
+      }}
+    >
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap"
+        rel="stylesheet"
+      />
+
+      <main
+        style={{
+          width: "100%",
+          maxWidth: 560,
+          borderRadius: 24,
+          padding: "34px 28px",
+          background: "rgba(255,255,255,0.035)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          boxShadow: "0 30px 90px rgba(0,0,0,0.35)",
+          textAlign: "center",
+        }}
+      >
+        <div
+          style={{
+            color: "#1ed760",
+            fontSize: 11,
+            textTransform: "uppercase",
+            letterSpacing: 2.2,
+            marginBottom: 16,
+          }}
+        >
+          Spotify Developer Access Required
+        </div>
+
+        <h1
+          style={{
+            margin: "0 0 16px",
+            fontFamily: "'Fraunces', serif",
+            fontSize: "clamp(34px, 7vw, 56px)",
+            lineHeight: 1,
+          }}
+        >
+          You are not on the access list yet.
+        </h1>
+
+        <p
+          style={{
+            margin: 0,
+            fontSize: 17,
+            lineHeight: 1.7,
+            color: "rgba(244,241,232,0.72)",
+          }}
+        >
+          Your Spotify account has not been added to this app&apos;s approved user list yet.
+          Ask the app owner to add you in Spotify for Developers, then try logging in again.
+        </p>
+      </main>
+    </div>
+  );
+}
+
+function GenericErrorPage() {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "32px 20px",
+        boxSizing: "border-box",
+        background:
+          "radial-gradient(circle at top, rgba(240, 192, 96, 0.12), transparent 36%), linear-gradient(160deg, #11100c 0%, #0f0f11 58%, #111111 100%)",
+        color: "#f4f1e8",
+        fontFamily: "'DM Sans', sans-serif",
+      }}
+    >
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap"
+        rel="stylesheet"
+      />
+
+      <main
+        style={{
+          width: "100%",
+          maxWidth: 560,
+          borderRadius: 24,
+          padding: "34px 28px",
+          background: "rgba(255,255,255,0.035)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          boxShadow: "0 30px 90px rgba(0,0,0,0.35)",
+          textAlign: "center",
+        }}
+      >
+        <div
+          style={{
+            color: "rgba(240,192,96,0.9)",
+            fontSize: 11,
+            textTransform: "uppercase",
+            letterSpacing: 2.2,
+            marginBottom: 16,
+          }}
+        >
+          Something Went Wrong
+        </div>
+
+        <h1
+          style={{
+            margin: "0 0 16px",
+            fontFamily: "'Fraunces', serif",
+            fontSize: "clamp(34px, 7vw, 56px)",
+            lineHeight: 1,
+          }}
+        >
+          We could not load this page.
+        </h1>
+
+        <p
+          style={{
+            margin: 0,
+            fontSize: 17,
+            lineHeight: 1.7,
+            color: "rgba(244,241,232,0.72)",
+          }}
+        >
+          Please try again in a moment. If the problem continues, ask the application owner for help.
+        </p>
+      </main>
+    </div>
+  );
+}
+
 function ChartOrQuizPage() {
+
   const [searchParams] = useSearchParams();
   const userId = searchParams.get("userId");
+  const useMockData = searchParams.get("mock") === "true" || searchParams.get("demo") === "true";
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [payload, setPayload] = useState<WeeklyPayload | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (useMockData) {
+      setPayload(mockWeeklyPayload);
+      setStatus("ready");
+      setErrorMessage(null);
+      return;
+    }
+
     const controller = new AbortController();
 
-    const loadUserChartData = async () => {
-      setStatus("loading");
-      setErrorMessage(null);
+    const loadInsightsPayload = async () => {
+      const endpoints = userId
+        ? [`/insights?userId=${encodeURIComponent(userId)}`, `/api/insights?userId=${encodeURIComponent(userId)}`]
+        : ["/insights", "/api/insights"];
 
-      try {
-        const endpoint = userId
-          ? `/api/insights?userId=${encodeURIComponent(userId)}`
-          : "/api/insights";
+      let lastError: Error | null = null;
+
+      for (const endpoint of endpoints) {
         const response = await fetch(endpoint, {
           method: "GET",
           headers: {
@@ -257,6 +410,11 @@ function ChartOrQuizPage() {
           signal: controller.signal,
         });
 
+        if (response.status === 404) {
+          lastError = new Error(`Request failed with status ${response.status}`);
+          continue;
+        }
+
         if (!response.ok) {
           throw new Error(`Request failed with status ${response.status}`);
         }
@@ -264,10 +422,21 @@ function ChartOrQuizPage() {
         const contentType = response.headers.get("content-type") ?? "";
         if (!contentType.includes("application/json")) {
           const bodyPreview = (await response.text()).slice(0, 120);
-          throw new Error(`Expected JSON from /api/insights but received ${contentType || "unknown content type"}: ${bodyPreview}`);
+          throw new Error(`Expected JSON from insights endpoint but received ${contentType || "unknown content type"}: ${bodyPreview}`);
         }
 
-        const nextPayload = await response.json() as WeeklyPayload;
+        return response.json() as Promise<WeeklyPayload>;
+      }
+
+      throw lastError ?? new Error("No insights endpoint responded");
+    };
+
+    const loadUserChartData = async () => {
+      setStatus("loading");
+      setErrorMessage(null);
+
+      try {
+        const nextPayload = await loadInsightsPayload();
         if (!nextPayload || typeof nextPayload !== "object" || !("weekData" in nextPayload)) {
           throw new Error("Missing weekData in insights payload");
         }
@@ -289,7 +458,7 @@ function ChartOrQuizPage() {
     return () => {
       controller.abort();
     };
-  }, [userId]);
+  }, [userId, useMockData]);
 
   if (status === "loading") {
     return (
@@ -344,7 +513,7 @@ function ChartOrQuizPage() {
   }
 
   if (!hasUsableChartData(payload)) {
-    return <SpotifyQuiz />;
+    return <SpotifyQuiz variant="firstTime" />;
   }
 
   return <RevealLineChart payload={payload!} />;
@@ -355,6 +524,9 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/error" element={<GenericErrorPage />} />
+        <Route path="/developer-access-error" element={<DeveloperAccessErrorPage />} />
+        <Route path="/access-error" element={<DeveloperAccessErrorPage />} />
         <Route path="/chart" element={<ChartOrQuizPage />} />
         <Route path="/quiz" element={<SpotifyQuiz />}/>
       </Routes>

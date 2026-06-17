@@ -34,11 +34,13 @@ interface InsightTrack {
 }
 
 interface InsightMetric {
-  track: InsightTrack;
+  track?: InsightTrack | null;
+  tracks?: InsightTrack[];
   weeks: number;
   relevantWeeks: number[];
   startWeek: number | null;
   endWeek: number | null;
+  count?: number;
 }
 
 export interface InsightData {
@@ -46,6 +48,8 @@ export interface InsightData {
   longestStreak: InsightMetric;
   undisputed: InsightMetric;
   comebackKid: InsightMetric;
+  freshStart?: InsightMetric | null;
+  rocketship?: InsightMetric | null;
 }
 
 export interface WeeklyPayload {
