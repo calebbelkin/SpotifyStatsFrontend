@@ -143,6 +143,11 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
   const [showInsights, setShowInsights] = useState(false);
   const [activeInsight, setActiveInsight] = useState<ActiveInsight | null>(null);
   const [hasReachedLastInsightCard, setHasReachedLastInsightCard] = useState(false);
+  const [isOnLastInsightCard, setIsOnLastInsightCard] = useState(false);
+  const handlePageStateChange = useCallback(({ isLastPage }: { isLastPage: boolean }) => {
+    setIsOnLastInsightCard(isLastPage);
+    if (isLastPage) setHasReachedLastInsightCard(true);
+  }, []);
   const [selectedSong, setSelectedSong] = useState<{
     name: string;
     artist: string;
@@ -178,6 +183,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
     setShowInsights(false);
     setActiveInsight(null);
     setHasReachedLastInsightCard(false);
+    setIsOnLastInsightCard(false);
     setSelectedSong(null);
     hoveredRef.current = null;
 
@@ -579,7 +585,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
       }
     });
 
-    const freshStartWeek = activeInsight?.kind === "freshStart" ? activeInsight.relevantWeeks[0] : null;
+    const freshStartWeek = activeInsight?.kind === "freshStart" ? (activeInsight.relevantWeeks[0] ?? activeInsight.startWeek ?? null) : null;
     if (typeof freshStartWeek === "number" && freshStartWeek - 1 <= Math.min(floorW, weekCount - 1)) {
       const weekIndex = freshStartWeek - 1;
       activeInsightTrackNames.forEach((trackName) => {
@@ -669,7 +675,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
       .attr("r", 7)
       .attr("opacity", 1);
 
-    const weekInsightMarkerWeek = activeInsight?.relevantWeeks[0];
+    const weekInsightMarkerWeek = activeInsight?.relevantWeeks[0] ?? activeInsight?.startWeek;
     const weekInsightMarkerData =
       activeInsight &&
       activeInsight.kind === "rocketship" &&
@@ -1000,9 +1006,9 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
         <InsightCards
           data={insights}
           onActiveInsightChange={setActiveInsight}
-          onPageStateChange={({ isLastPage }) => setHasReachedLastInsightCard(isLastPage)}
+          onPageStateChange={handlePageStateChange}
         />
-          <button
+          {isOnLastInsightCard && <button
             onClick={() => navigate("/quiz")}
             style={{
               width: "100%",
@@ -1031,7 +1037,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
             }}
           >
             {hasReachedLastInsightCard ? "Take Your Top 10 Tracks Quiz" : "Skip To Top 10 Tracks Quiz"}
-          </button>
+          </button>}
       </>
       )}
           </div>
