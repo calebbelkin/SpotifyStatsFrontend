@@ -127,5 +127,23 @@ export const mockWeeklyPayload: WeeklyPayload = {
       startWeek: 6,
       endWeek: 6,
     },
+    earlyAdopter: {
+      track: {
+        Name: "Shelter",
+        Artist: "Porter Robinson",
+        CoverArt: albumArt.evr,
+      },
+      tracks: [
+        { Name: "Shelter", Artist: "Porter Robinson", CoverArt: albumArt.evr, date: "2026-06-10T07:00:00.000+00:00", weekStartDate: "2026-06-17T07:00:00.000+00:00" },
+        { Name: "Bloom", Artist: "Oklou", CoverArt: albumArt.krule, date: "2026-05-22T07:00:00.000+00:00", weekStartDate: "2026-06-03T07:00:00.000+00:00" },
+        { Name: "Watch Dis", Artist: "xtcsyyy", CoverArt: albumArt.xtc, date: "2026-04-30T07:00:00.000+00:00", weekStartDate: "2026-05-05T07:00:00.000+00:00" },
+        { Name: "Died B4", Artist: "Yeat", CoverArt: albumArt.die, date: "2026-03-14T07:00:00.000+00:00", weekStartDate: "2026-03-17T07:00:00.000+00:00" },
+      ],
+      weeks: 4,
+      count: 4,
+      relevantWeeks: [],
+      startWeek: null,
+      endWeek: null,
+    },
   },
 };

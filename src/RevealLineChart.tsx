@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import SongCard from "./SongCard";
 import InsightCards, { type ActiveInsight } from "./InsightCards";
@@ -106,7 +105,6 @@ interface RevealLineChartProps {
 }
 
 export default function RevealLineChart({ payload }: RevealLineChartProps) {
-  const navigate = useNavigate();
   const svgRef       = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const normalizedWeeks = useMemo(() => normalizeWeeksData(payload.weekData) ?? [], [payload]);
@@ -1009,7 +1007,7 @@ export default function RevealLineChart({ payload }: RevealLineChartProps) {
           onPageStateChange={handlePageStateChange}
         />
           {isOnLastInsightCard && <button
-            onClick={() => navigate("/quiz")}
+            onClick={() => { window.location.href = "/quiz"; }}
             style={{
               width: "100%",
               marginTop: 18,

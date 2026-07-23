@@ -1,5 +1,8 @@
 export interface InsightTrack {
   Name: string;
+  date?: string | null;
+  weekStartDate?: string | null;
+  weekNumber?: number | null;
 }
 
 export interface InsightMetric {
@@ -14,6 +17,7 @@ export interface InsightData {
   comebackKid: InsightMetric;
   freshStart?: InsightMetric | null;
   rocketship?: InsightMetric | null;
+  earlyAdopter?: InsightMetric | null;
 }
 
 const INSIGHT_COLORS = [
@@ -49,6 +53,7 @@ export function getInsightTrackColors(data: InsightData): Map<string, string> {
     data.freshStart?.track?.Name,
     ...(data.freshStart?.tracks?.map((track) => track.Name) ?? []),
     data.rocketship?.track?.Name,
+    ...(data.earlyAdopter?.tracks?.map((t) => t.Name) ?? []),
   ].filter((trackName): trackName is string => typeof trackName === "string" && trackName.length > 0);
 
   let colorIndex = 0;

@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, useSearchParams } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import RevealLineChart from "./RevealLineChart";
 import SpotifyQuiz from "./SpotifyQuiz";
@@ -519,19 +519,17 @@ function ChartOrQuizPage() {
   return <RevealLineChart payload={payload!} />;
 }
 
+const router = createBrowserRouter([
+  { path: "/", element: <LandingPage /> },
+  { path: "/error", element: <GenericErrorPage /> },
+  { path: "/developer-access-error", element: <DeveloperAccessErrorPage /> },
+  { path: "/access-error", element: <DeveloperAccessErrorPage /> },
+  { path: "/chart", element: <ChartOrQuizPage /> },
+  { path: "/quiz", element: <SpotifyQuiz /> },
+]);
+
 function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/error" element={<GenericErrorPage />} />
-        <Route path="/developer-access-error" element={<DeveloperAccessErrorPage />} />
-        <Route path="/access-error" element={<DeveloperAccessErrorPage />} />
-        <Route path="/chart" element={<ChartOrQuizPage />} />
-        <Route path="/quiz" element={<SpotifyQuiz />}/>
-      </Routes>
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }
 
 export default App;

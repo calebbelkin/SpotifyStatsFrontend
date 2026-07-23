@@ -7,6 +7,9 @@ interface InsightTrack {
   CoverArt: string;
   previewUrl?: string | null;
   weeks?: number;
+  date?: string | null;
+  weekStartDate?: string | null;
+  weekNumber?: number | null;
 }
 
 interface InsightMetric {
@@ -26,12 +29,13 @@ interface InsightData extends SharedInsightData {
   comebackKid: InsightMetric;
   freshStart?: InsightMetric | null;
   rocketship?: InsightMetric | null;
+  earlyAdopter?: InsightMetric | null;
 }
 
 export interface ActiveInsight {
   trackName: string | null;
   trackNames?: string[];
-  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid" | "freshStart" | "rocketship";
+  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid" | "freshStart" | "rocketship" | "earlyAdopter";
   relevantWeeks: number[];
   startWeek: number | null;
 }
@@ -358,10 +362,88 @@ const STYLES = `
       font-size: 10px;
     }
   }
+
+  .ic-adopter-list {
+    margin-top: 14px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+  }
+
+  .ic-adopter-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+
+  .ic-adopter-art {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .ic-adopter-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ic-adopter-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: #f0ede8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+  }
+
+  .ic-adopter-sub {
+    font-size: 10px;
+    color: rgba(240,237,232,0.44);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ic-adopter-week {
+    font-size: 10px;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.06em;
+    padding: 3px 8px;
+    border-radius: 100px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.08);
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .ic-show-more {
+    width: 100%;
+    margin-top: 8px;
+    padding: 8px 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: none;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 8px;
+    color: rgba(240,237,232,0.4);
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .ic-show-more:hover {
+    border-color: rgba(255,255,255,0.16);
+    color: rgba(240,237,232,0.7);
+  }
 `;
 
 interface CardConfig {
-  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid" | "freshStart" | "rocketship";
+  kind: "chartRoyalty" | "longestStreak" | "undisputed" | "comebackKid" | "freshStart" | "rocketship" | "earlyAdopter";
   label: string;
   icon: string;
   accentColor: string;
@@ -375,7 +457,56 @@ interface CardConfig {
   startWeek?: number | null;
   comebackCount?: number;
   highlightTrackNames?: string[];
+  earlyAdopterTracks?: InsightTrack[];
   delay: number;
+}
+
+function formatReleaseDate(dateStr: string): string {
+  const d = new Date(dateStr);
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function gapLabel(releaseDate: string, streamDate: string): string {
+  const days = Math.max(0, Math.floor(
+    (new Date(streamDate).getTime() - new Date(releaseDate).getTime()) / 86_400_000
+  ));
+  if (days === 0) return "day of";
+  if (days === 1) return "+1 day";
+  return `+${days} days`;
+}
+
+const ADOPTER_INITIAL_COUNT = 3;
+
+function EarlyAdopterTrackList({ tracks, accentColor }: { tracks: InsightTrack[]; accentColor: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? tracks : tracks.slice(0, ADOPTER_INITIAL_COUNT);
+  const hiddenCount = tracks.length - ADOPTER_INITIAL_COUNT;
+
+  return (
+    <div className="ic-adopter-list">
+      {shown.map((track, i) => (
+        <div key={i} className="ic-adopter-row">
+          <img src={track.CoverArt} alt={track.Name} className="ic-adopter-art" />
+          <div className="ic-adopter-text">
+            <div className="ic-adopter-name">{track.Name}</div>
+            <div className="ic-adopter-sub">
+              {track.Artist}{track.date ? ` · Released ${formatReleaseDate(track.date)}` : ""}
+            </div>
+          </div>
+          {track.date && track.weekStartDate && (
+            <div className="ic-adopter-week" style={{ color: accentColor }}>
+              {gapLabel(track.date, track.weekStartDate)}
+            </div>
+          )}
+        </div>
+      ))}
+      {!expanded && hiddenCount > 0 && (
+        <button className="ic-show-more" onClick={() => setExpanded(true)}>
+          Show {hiddenCount} more
+        </button>
+      )}
+    </div>
+  );
 }
 
 function hasInsightTrack(track: InsightMetric["track"]): track is InsightTrack {
@@ -628,6 +759,10 @@ function InsightCard({
             ))}
           </div>
         )}
+
+        {config.kind === "earlyAdopter" && config.earlyAdopterTracks && config.earlyAdopterTracks.length > 0 && (
+          <EarlyAdopterTrackList tracks={config.earlyAdopterTracks} accentColor={config.accentColor} />
+        )}
       </div>
     </div>
   );
@@ -758,6 +893,29 @@ export default function InsightCards({ data, onActiveInsightChange, onPageStateC
       highlightTrackNames: [data.rocketship.track.Name],
       delay: 80,
     });
+  }
+
+  if (data.earlyAdopter) {
+    const earlyTracks = data.earlyAdopter.tracks?.filter(hasInsightTrack) ?? [];
+    const primaryTrack = earlyTracks[0] ?? data.earlyAdopter.track;
+    if (hasInsightTrack(primaryTrack)) {
+      const accentColor = "#818cf8";
+      const count = data.earlyAdopter.count ?? earlyTracks.length;
+      cards.push({
+        kind: "earlyAdopter",
+        label: "Early Adopter",
+        icon: "◈",
+        accentColor,
+        glowColor: hexToRgba(accentColor, 0.12),
+        badgeText: "Before The Hype",
+        track: primaryTrack,
+        statNumber: count,
+        statUnit: `track${count !== 1 ? "s" : ""} before they were mainstream`,
+        earlyAdopterTracks: earlyTracks,
+        highlightTrackNames: earlyTracks.map((t) => t.Name),
+        delay: 0,
+      });
+    }
   }
 
   const totalPages = cards.length;

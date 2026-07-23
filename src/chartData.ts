@@ -31,6 +31,9 @@ interface InsightTrack {
   CoverArt: string;
   previewUrl?: string | null;
   weeks?: number;
+  date?: string | null;
+  weekStartDate?: string | null;
+  weekNumber?: number | null;
 }
 
 interface InsightMetric {
@@ -50,6 +53,7 @@ export interface InsightData {
   comebackKid: InsightMetric;
   freshStart?: InsightMetric | null;
   rocketship?: InsightMetric | null;
+  earlyAdopter?: InsightMetric | null;
 }
 
 export interface WeeklyPayload {
